@@ -1,13 +1,57 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertMoodSchema } from "@shared/schema";
+import { insertMoodSchema, type TimeFrame } from "@shared/schema";
 import { z } from "zod";
+
+const analyticsQuerySchema = z.object({
+  range: z.enum(["week", "month", "year", "all"]),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  year: z.string().regex(/^\d{4}$/).optional()
+});
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // Analytics endpoints
+  app.get("/api/analytics", async (req, res) => {
+    try {
+      const parsed = analyticsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        res.status(400).json({ message: "Invalid query parameters", errors: parsed.error.errors });
+        return;
+      }
+      
+      const { range, date, year } = parsed.data;
+      const analytics = await storage.getAnalytics(
+        range as TimeFrame,
+        date,
+        year ? parseInt(year) : undefined
+      );
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error getting analytics:", error);
+      res.status(500).json({ message: "Failed to get analytics" });
+    }
+  });
+
+  app.get("/api/analytics/wrapped", async (req, res) => {
+    try {
+      const yearParam = req.query.year;
+      if (!yearParam || typeof yearParam !== "string" || !/^\d{4}$/.test(yearParam)) {
+        res.status(400).json({ message: "Year parameter is required (YYYY format)" });
+        return;
+      }
+      
+      const wrapped = await storage.getWrappedInsights(parseInt(yearParam));
+      res.json(wrapped);
+    } catch (error) {
+      console.error("Error getting wrapped insights:", error);
+      res.status(500).json({ message: "Failed to get wrapped insights" });
+    }
+  });
+
   app.get("/api/moods/:date", async (req, res) => {
     try {
       const { date } = req.params;

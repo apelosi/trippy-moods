@@ -1,11 +1,15 @@
-import { type User, type InsertUser, type Mood, type InsertMood, moods } from "@shared/schema";
+import { 
+  type User, type InsertUser, type Mood, type InsertMood, moods,
+  type TimeFrame, type AnalyticsResponse, type AnalyticsStats,
+  type DayEntry, type MonthSummary, type WrappedInsight, type WrappedResponse
+} from "@shared/schema";
 import { randomUUID } from "crypto";
 import { drizzle } from "drizzle-orm/neon-http";
 import { neon } from "@neondatabase/serverless";
-import { eq } from "drizzle-orm";
+import { eq, gte, lte, and, sql as drizzleSql, asc, desc } from "drizzle-orm";
 
-const sql = neon(process.env.DATABASE_URL!);
-const db = drizzle(sql);
+const sqlClient = neon(process.env.DATABASE_URL!);
+const db = drizzle(sqlClient);
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -15,6 +19,8 @@ export interface IStorage {
   createMood(mood: InsertMood): Promise<Mood>;
   updateMood(date: string, mood: string): Promise<Mood | undefined>;
   deleteMood(date: string): Promise<boolean>;
+  getAnalytics(range: TimeFrame, referenceDate: string, year?: number): Promise<AnalyticsResponse>;
+  getWrappedInsights(year: number): Promise<WrappedResponse>;
 }
 
 export class MemStorage implements IStorage {
@@ -59,6 +65,307 @@ export class MemStorage implements IStorage {
   async deleteMood(date: string): Promise<boolean> {
     const result = await db.delete(moods).where(eq(moods.date, date)).returning();
     return result.length > 0;
+  }
+
+  async getAnalytics(range: TimeFrame, referenceDate: string, year?: number): Promise<AnalyticsResponse> {
+    const refDate = new Date(referenceDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    // Calculate date boundaries based on range
+    let startDate: Date;
+    let endDate: Date;
+    
+    switch (range) {
+      case "week": {
+        // Get Monday of current week
+        const dayOfWeek = refDate.getDay();
+        const diff = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+        startDate = new Date(refDate);
+        startDate.setDate(refDate.getDate() + diff);
+        endDate = new Date(startDate);
+        endDate.setDate(startDate.getDate() + 6);
+        break;
+      }
+      case "month": {
+        startDate = new Date(refDate.getFullYear(), refDate.getMonth(), 1);
+        endDate = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 0);
+        break;
+      }
+      case "year": {
+        const targetYear = year || refDate.getFullYear();
+        startDate = new Date(targetYear, 0, 1);
+        endDate = new Date(targetYear, 11, 31);
+        break;
+      }
+      case "all": {
+        // Get all moods to find the earliest date
+        const allMoods = await db.select().from(moods).orderBy(asc(moods.date));
+        if (allMoods.length === 0) {
+          startDate = new Date(2024, 10, 1); // Nov 1, 2024 as minimum
+        } else {
+          startDate = new Date(allMoods[0].date);
+        }
+        endDate = today;
+        break;
+      }
+    }
+    
+    // Don't go beyond today
+    if (endDate > today) {
+      endDate = today;
+    }
+    
+    const startStr = this.formatDate(startDate);
+    const endStr = this.formatDate(endDate);
+    
+    // Fetch moods in range
+    const moodsInRange = await db.select()
+      .from(moods)
+      .where(and(gte(moods.date, startStr), lte(moods.date, endStr)))
+      .orderBy(asc(moods.date));
+    
+    // Create a map for quick lookup
+    const moodMap = new Map(moodsInRange.map(m => [m.date, m.mood]));
+    
+    // Generate day entries for the range
+    const dayEntries: DayEntry[] = [];
+    const currentDate = new Date(startDate);
+    while (currentDate <= endDate) {
+      const dateStr = this.formatDate(currentDate);
+      dayEntries.push({
+        date: dateStr,
+        mood: moodMap.get(dateStr) || null,
+        hasEntry: moodMap.has(dateStr)
+      });
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+    
+    // Calculate stats
+    const stats = this.calculateStats(dayEntries, today);
+    
+    // Generate month summaries (for year/all-time views)
+    const monthSummaries = this.generateMonthSummaries(moodsInRange, startDate, endDate);
+    
+    // Get available years
+    const allMoodsForYears = await db.select().from(moods).orderBy(asc(moods.date));
+    const yearsSet = new Set(allMoodsForYears.map(m => new Date(m.date).getFullYear()));
+    const availableYears = Array.from(yearsSet).sort((a, b) => b - a);
+    
+    return {
+      range,
+      referenceDate,
+      stats,
+      dayEntries,
+      monthSummaries,
+      availableYears
+    };
+  }
+
+  private formatDate(date: Date): string {
+    return date.toISOString().split('T')[0];
+  }
+
+  private calculateStats(dayEntries: DayEntry[], today: Date): AnalyticsStats {
+    const todayStr = this.formatDate(today);
+    const hasToday = dayEntries.some(d => d.date === todayStr && d.hasEntry);
+    
+    // Calculate current streak (must include today)
+    let currentStreak = 0;
+    if (hasToday) {
+      const sortedEntries = [...dayEntries].sort((a, b) => 
+        new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
+      
+      for (const entry of sortedEntries) {
+        if (entry.hasEntry) {
+          currentStreak++;
+        } else {
+          break;
+        }
+      }
+    }
+    
+    // Calculate longest streak
+    let longestStreak = 0;
+    let tempStreak = 0;
+    for (const entry of dayEntries) {
+      if (entry.hasEntry) {
+        tempStreak++;
+        longestStreak = Math.max(longestStreak, tempStreak);
+      } else {
+        tempStreak = 0;
+      }
+    }
+    
+    const totalEntries = dayEntries.filter(d => d.hasEntry).length;
+    const expectedDays = dayEntries.length;
+    const completionPercentage = expectedDays > 0 
+      ? Math.round((totalEntries / expectedDays) * 100) 
+      : 0;
+    
+    return {
+      currentStreak,
+      longestStreak,
+      totalEntries,
+      completionPercentage,
+      expectedDays
+    };
+  }
+
+  private generateMonthSummaries(moodsData: Mood[], startDate: Date, endDate: Date): MonthSummary[] {
+    const summaries: MonthSummary[] = [];
+    const currentMonth = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+    
+    while (currentMonth <= endDate) {
+      const year = currentMonth.getFullYear();
+      const month = currentMonth.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      
+      const monthMoods = moodsData.filter(m => {
+        const d = new Date(m.date);
+        return d.getFullYear() === year && d.getMonth() === month;
+      });
+      
+      summaries.push({
+        month: month + 1,
+        year,
+        totalDays: daysInMonth,
+        entriesCount: monthMoods.length,
+        moods: monthMoods.map(m => m.mood)
+      });
+      
+      currentMonth.setMonth(currentMonth.getMonth() + 1);
+    }
+    
+    return summaries;
+  }
+
+  async getWrappedInsights(year: number): Promise<WrappedResponse> {
+    const startDate = `${year}-01-01`;
+    const endDate = `${year}-12-31`;
+    
+    const yearMoods = await db.select()
+      .from(moods)
+      .where(and(gte(moods.date, startDate), lte(moods.date, endDate)))
+      .orderBy(asc(moods.date));
+    
+    const insights: WrappedInsight[] = [];
+    
+    if (yearMoods.length === 0) {
+      insights.push({
+        id: "no-data",
+        title: "No Moods Yet",
+        value: "0",
+        description: `You haven't logged any moods in ${year} yet. Start tracking to see your insights!`,
+        category: "milestone"
+      });
+      return { insights, year };
+    }
+    
+    // 1. Total moods logged
+    insights.push({
+      id: "total-moods",
+      title: "Moods Logged",
+      value: yearMoods.length.toString(),
+      description: `You logged your mood ${yearMoods.length} times in ${year}`,
+      category: "milestone"
+    });
+    
+    // 2. Most common mood
+    const moodCounts = new Map<string, number>();
+    yearMoods.forEach(m => {
+      moodCounts.set(m.mood, (moodCounts.get(m.mood) || 0) + 1);
+    });
+    const sortedMoods = Array.from(moodCounts.entries()).sort((a, b) => b[1] - a[1]);
+    if (sortedMoods.length > 0) {
+      insights.push({
+        id: "top-mood",
+        title: "Your Top Mood",
+        value: sortedMoods[0][0],
+        description: `"${sortedMoods[0][0]}" was your most logged mood, appearing ${sortedMoods[0][1]} times`,
+        category: "mood"
+      });
+    }
+    
+    // 3. Longest streak
+    let longestStreak = 0;
+    let tempStreak = 0;
+    let streakEndDate = "";
+    
+    for (let i = 0; i < yearMoods.length; i++) {
+      if (i === 0) {
+        tempStreak = 1;
+      } else {
+        const prevDate = new Date(yearMoods[i - 1].date);
+        const currDate = new Date(yearMoods[i].date);
+        const diffDays = (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24);
+        
+        if (diffDays === 1) {
+          tempStreak++;
+        } else {
+          tempStreak = 1;
+        }
+      }
+      
+      if (tempStreak > longestStreak) {
+        longestStreak = tempStreak;
+        streakEndDate = yearMoods[i].date;
+      }
+    }
+    
+    if (longestStreak > 1) {
+      insights.push({
+        id: "longest-streak",
+        title: "Longest Streak",
+        value: `${longestStreak} days`,
+        description: `Your best streak was ${longestStreak} consecutive days of mood logging`,
+        category: "streak"
+      });
+    }
+    
+    // 4. Most active month
+    const monthCounts = new Map<number, number>();
+    yearMoods.forEach(m => {
+      const month = new Date(m.date).getMonth();
+      monthCounts.set(month, (monthCounts.get(month) || 0) + 1);
+    });
+    const monthNames = ["January", "February", "March", "April", "May", "June", 
+                        "July", "August", "September", "October", "November", "December"];
+    const sortedMonths = Array.from(monthCounts.entries()).sort((a, b) => b[1] - a[1]);
+    if (sortedMonths.length > 0) {
+      insights.push({
+        id: "best-month",
+        title: "Most Active Month",
+        value: monthNames[sortedMonths[0][0]],
+        description: `${monthNames[sortedMonths[0][0]]} was your most consistent month with ${sortedMonths[0][1]} entries`,
+        category: "frequency"
+      });
+    }
+    
+    // 5. Unique moods
+    const uniqueMoods = new Set(yearMoods.map(m => m.mood));
+    insights.push({
+      id: "unique-moods",
+      title: "Mood Variety",
+      value: uniqueMoods.size.toString(),
+      description: `You expressed ${uniqueMoods.size} different moods throughout the year`,
+      category: "pattern"
+    });
+    
+    // 6. First mood of the year
+    if (yearMoods.length > 0) {
+      const firstMood = yearMoods[0];
+      insights.push({
+        id: "first-mood",
+        title: "First Mood of the Year",
+        value: firstMood.mood,
+        description: `You kicked off ${year} feeling "${firstMood.mood}" on ${firstMood.date}`,
+        category: "milestone"
+      });
+    }
+    
+    return { insights, year };
   }
 }
 

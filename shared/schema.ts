@@ -30,3 +30,50 @@ export type User = typeof users.$inferSelect;
 
 export type InsertMood = z.infer<typeof insertMoodSchema>;
 export type Mood = typeof moods.$inferSelect;
+
+// Analytics Types
+export type TimeFrame = "week" | "month" | "year" | "all";
+
+export interface AnalyticsStats {
+  currentStreak: number;
+  longestStreak: number;
+  totalEntries: number;
+  completionPercentage: number;
+  expectedDays: number;
+}
+
+export interface DayEntry {
+  date: string;
+  mood: string | null;
+  hasEntry: boolean;
+}
+
+export interface MonthSummary {
+  month: number;
+  year: number;
+  totalDays: number;
+  entriesCount: number;
+  moods: string[];
+}
+
+export interface AnalyticsResponse {
+  range: TimeFrame;
+  referenceDate: string;
+  stats: AnalyticsStats;
+  dayEntries: DayEntry[];
+  monthSummaries: MonthSummary[];
+  availableYears: number[];
+}
+
+export interface WrappedInsight {
+  id: string;
+  title: string;
+  value: string;
+  description: string;
+  category: "streak" | "frequency" | "mood" | "milestone" | "pattern";
+}
+
+export interface WrappedResponse {
+  insights: WrappedInsight[];
+  year: number;
+}
