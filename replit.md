@@ -6,6 +6,7 @@ This is a mood tracking application that allows users to record and manage their
 
 **Key Features:**
 - **Daily Mood Tracking**: Navigate dates from November 1, 2024 to present, add/edit/delete mood entries
+- **Meme Integration**: After saving a mood, fetches relevant memes from API League based on the mood keyword (20 image memes displayed in a grid)
 - **Comprehensive Analytics Dashboard**: Toggle between Daily and Analytics views with timeframe-based statistics (week/month/year/all-time)
 - **Visualizations**: Week grid, monthly calendar, yearly heatmaps showing mood completion
 - **Wrapped Insights Carousel**: Spotify Wrapped-style insights with navigation (total moods, favorite mood, longest streak, etc.)
