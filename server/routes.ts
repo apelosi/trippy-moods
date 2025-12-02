@@ -18,6 +18,7 @@ export async function registerRoutes(
         res.status(404).json({ message: "No mood found for this date" });
       }
     } catch (error) {
+      console.error("Error getting mood:", error);
       res.status(500).json({ message: "Failed to get mood" });
     }
   });
