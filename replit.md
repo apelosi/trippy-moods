@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a single-day mood tracking application that allows users to record and manage their daily emotional state. The application provides a minimalist, calendar-focused interface where users can navigate through dates, view their mood for specific days, and create, edit, or delete mood entries. The design follows Apple HIG-inspired minimalism with Material Design touch interactions, prioritizing clean aesthetics and usability.
+This is a single-day mood tracking application that allows users to record and manage their daily emotional state. The application features a **psychedelic cosmic UI** with neon gradients, liquid animations, and a laid-back lava lamp vibe. Users can navigate through dates, view their mood for specific days, and create, edit, or delete mood entries.
 
 ## User Preferences
 

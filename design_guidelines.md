@@ -1,131 +1,182 @@
-# Design Guidelines: Single-Day Mood Calendar
+# Design Guidelines: Psychedelic Mood Calendar
 
 ## Design Approach
-**Selected Framework:** Apple HIG-inspired minimalism with Material Design touch interactions  
-**Rationale:** Calendar/productivity apps benefit from clean, distraction-free interfaces that prioritize content and usability over visual flair. This approach ensures excellent readability and intuitive navigation patterns.
+**Selected Framework:** Psychedelic / Cosmic Whimsy
+**Rationale:** A laid-back cosmic vibe like a lava lamp glowing in a dim room while beaded curtains sway and Deadhead bears dance at the edge of your peripheral vision.
 
 ---
 
 ## Core Design Elements
 
+### Color Palette
+**Primary Gradient:** Magenta (#FF0096) → Electric Orange (#FF6400)
+**Secondary Gradient:** Ultraviolet Purple (#9B59B6) → Aqua (#00CED1)
+**Accent Gradient:** Lime (#84CC16) → Golden Amber (#F59E0B)
+**Cosmic Gradient:** Deep Purple (#4A1A6B) → Magenta → Electric Orange
+
+**Background (Light):** Soft lavender-white (270° 30% 98%)
+**Background (Dark):** Deep midnight purple (270° 50% 6%)
+
+**Anchoring Hues:**
+- Deep midnight for contrast and eye anchor
+- Translucent color washes for layered depth
+
 ### Typography System
-- **Date Display (Prominent Header):** 
-  - Desktop: text-4xl (36px), font-bold
-  - Tablet: text-3xl (30px), font-bold  
-  - Mobile: text-2xl (24px), font-bold
-- **Day Name:** text-lg (18px), font-medium, tracking-wide, uppercase
-- **Navigation Labels:** text-base (16px), font-medium
-- **Content/Mood Entries:** text-base (16px), regular weight
-- **Font Stack:** System fonts (Inter or SF Pro via Google Fonts) for optimal legibility
+**Font Stack:**
+- Headers: Outfit (curvy, slightly stretched sans-serif with bubble quality)
+- Body: Poppins (clean geometric body font)
+- Mono: Space Mono (for technical elements)
 
-### Layout System & Spacing
-**Spacing Primitives:** Tailwind units of 2, 4, 6, 8, 12, 16 (limiting to these for consistency)
-- Button spacing: gap-4 between navigation buttons
-- Section padding: p-6 (mobile), p-8 (tablet), p-12 (desktop)
-- Vertical rhythm: space-y-6 for main content sections
+**Sizing:**
+- Date Display: text-3xl → text-5xl (responsive)
+- Day Name: text-sm → text-lg, tracking-[0.3em], uppercase
+- Body Text: text-base with tracking-wide (0.02em)
+- Labels: text-xs → text-sm, tracking-[0.2em]
 
-**Breakpoints:**
-- Mobile: base (< 768px)
-- Tablet: md: (768px - 1024px)  
-- Desktop: lg: (> 1024px)
+**Letter Spacing:**
+- Headers: 0.05em - 0.08em (generous)
+- Body: 0.02em (subtle curve tension)
+- Labels: 0.2em - 0.3em (maximum stretch)
 
+### Layout System
 **Container Strategy:**
-- Max-width: max-w-2xl (672px) centered for optimal single-column reading
-- Full-width on mobile with px-4 padding
-- Centered layout with mx-auto on larger screens
+- Max-width: max-w-2xl (672px) centered
+- Generous padding: px-6 py-8 (mobile) → px-16 py-16 (desktop)
+- Asymmetrical but intentional grids
+- Overlapping layers with translucent washes
+
+**Spacing Primitives:**
+- Extra generous: gap-3 to gap-4 between elements
+- Section margins: mb-10 to mb-16 (letting shapes "float")
+- Inner padding: p-8 to p-14
 
 ---
 
 ## Component Library
 
-### Navigation Bar (Top)
-**Layout:** Horizontal flexbox with 3 equally-sized buttons
-- Mobile: Full-width buttons stacked or side-by-side (justify-between)
-- Tablet/Desktop: Centered button group (max-w-md)
+### Buttons
+**Styling:**
+- Melted corners: border-radius alternating 2rem/0.5rem
+- Transition: 400ms with elastic easing
+- Breathing animation: subtle scale pulse (4-6s duration)
+- Glow pulse on primary buttons
 
-**Button Specifications:**
-- Size: py-3 px-6 (touch-friendly 48px minimum height)
-- Border: Rounded (rounded-lg)
-- States: Disabled buttons get reduced opacity (opacity-40) and cursor-not-allowed
-- Typography: font-medium, text-base
-- Spacing: gap-2 between buttons
+**States:**
+- Default: Gradient border glow
+- Hover: Corner morph animation
+- Disabled: opacity-50, no animations
 
-**Button Order:** Previous Day | Today | Next Day
+### Cards
+**Styling:**
+- Liquid-inspired with melted corners
+- Iridescent gradient border (pink → purple → cyan)
+- Background blur and translucency
+- Animated gradient shift on borders
 
-### Date Display Section
-**Structure:** Centered text block positioned below navigation
-- Vertical spacing: mt-8 mb-6
-- Hierarchy: Day name above full date
-- Alignment: text-center
-- Format Example: 
-  ```
-  MONDAY
-  19 November 2024
-  ```
+**Specifications:**
+- Border glow: blur-sm, opacity-30
+- Padding: p-8 → p-14
+- Overflow: visible (for glow effects)
 
-### Mood Entry Area (Main Content)
-**Layout:** Single-column content area below date
-- Spacing: mt-8 from date header
-- Width: Full container width with consistent padding
-- Structure: Cards or sections for mood entries/data
-- Card styling: rounded-xl, p-6, shadow-sm for elevation
-- Vertical stacking: space-y-4 between entry cards
+### Dialogs
+**Styling:**
+- Same iridescent border treatment
+- Gradient glow behind content
+- Warm destructive gradient for delete actions
+- Generous internal spacing
 
-### Empty State (for future dates or no entries)
-- Centered message: "No entries yet" or similar
-- Subtle styling: opacity-60, text-sm
-- Placement: Centered in main content area
+### Background Elements
+**Floating Orbs:**
+- Blurred gradient circles
+- Float animation (6s, staggered delays)
+- Translucent (15-20% opacity)
+- Multiple sizes: w-24 to w-40
+
+**Cosmic Gradient:**
+- Fixed background layer
+- 20% opacity
+- Animated gradient shift (12s)
+
+---
+
+## Animation System
+
+### Core Animations
+**Gradient Shift:** 8-12s ease infinite
+- Drifting color transitions like liquid
+
+**Breathe:** 4-6s ease-in-out infinite
+- Subtle scale (1 → 1.02) and opacity pulse
+- Applied to interactive elements
+
+**Float:** 6s ease-in-out infinite
+- Gentle Y translation (-6px)
+- Staggered delays for organic feel
+
+**Glow Pulse:** 3s ease-in-out infinite
+- Box-shadow intensity fluctuation
+- Pink/magenta glow color
+
+**Liquid Wobble:** 20s ease-in-out infinite
+- Border-radius morphing for organic shapes
+
+### Transition Guidelines
+- Duration: 300-600ms (slow, undulating)
+- Easing: cubic-bezier(0.34, 1.56, 0.64, 1) (elastic)
+- Alternative: cubic-bezier(0.25, 0.46, 0.45, 0.94) (organic)
 
 ---
 
 ## Responsive Behavior
 
 ### Mobile (< 768px)
-- Navigation buttons: Full-width horizontal layout or stacked with w-full
-- Date header: Reduced size (text-2xl)
-- Compact padding: px-4, py-6
-- Touch targets: Minimum 48px height for all interactive elements
+- Full-width buttons in navigation
+- Reduced animation complexity
+- Generous touch targets (min 48px)
+- px-6 py-8 padding
 
 ### Tablet (768px - 1024px)
-- Navigation: Grouped centered buttons (not full-width)
-- Increased date prominence: text-3xl
-- Enhanced padding: px-6, py-8
+- Centered button groups
+- px-8 py-12 padding
+- Full animation suite
 
 ### Desktop (> 1024px)
-- Maximum container width: max-w-2xl
-- Largest date display: text-4xl
-- Generous spacing: px-12, py-12
-- Centered layout with side margins
+- Maximum container width
+- px-16 py-16 padding
+- All floating orb effects active
 
 ---
 
 ## Interaction Patterns
 
-### Button States
-- **Active/Enabled:** Full opacity, interactive cursor
-- **Disabled:** opacity-40, cursor-not-allowed, no hover effects
-- **"Today" button:** Always enabled, acts as reset to current date
+### Melted Corners Hover
+- Border-radius morphs from 2rem/0.5rem to 0.5rem/2rem
+- 400ms transition with elastic easing
 
-### Navigation Logic
-- Previous disabled when viewing November 1, 2024
-- Next disabled when viewing current date
-- Smooth content transitions (no animation needed, instant date change)
+### Glow Effects
+- Primary buttons have constant glow pulse
+- Cards have iridescent border glow
+- Dialogs have background glow
+
+### Breathing Elements
+- Interactive elements subtly pulse
+- Creates organic, alive feeling
+- Different durations prevent synchronization
 
 ---
 
 ## Accessibility Considerations
-- Semantic HTML: `<button>` elements for navigation
-- ARIA labels: "Go to previous day", "Go to today", "Go to next day"
-- Disabled state: aria-disabled="true" on disabled buttons
-- Focus indicators: Clear outline on keyboard focus (ring-2 ring-offset-2)
-- Text contrast: Ensure WCAG AA compliance throughout
+- Sufficient contrast maintained despite gradients
+- Animations respect prefers-reduced-motion
+- Focus indicators with ring-2 ring-pink-500
+- Semantic HTML maintained
+- ARIA labels on all interactive elements
 
 ---
 
-## Images
-**Hero Section:** Not applicable - this is a utility app focused on calendar functionality. No hero image needed. The prominent date display serves as the visual anchor.
-
----
-
-## Animation Strategy
-**Minimal to None:** Instant date changes maintain focus on content. Avoid slide/fade transitions that slow down rapid navigation.
+## Dark Mode Specifics
+- Deep midnight purple background (270° 50% 6%)
+- Enhanced neon glow effects
+- Brighter gradient colors
+- Elevated shadows with pink tint
+- Increased border glow opacity

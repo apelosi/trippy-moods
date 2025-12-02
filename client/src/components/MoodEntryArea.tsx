@@ -81,10 +81,10 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
 
   if (isLoading) {
     return (
-      <Card className="w-full" data-testid="card-mood-entry">
-        <CardContent className="flex flex-col items-center justify-center min-h-[200px] md:min-h-[300px] lg:min-h-[400px] p-6 md:p-8 lg:p-12">
-          <Skeleton className="h-16 w-16 md:h-20 md:w-20 rounded-full mb-4" />
-          <Skeleton className="h-4 w-32 mb-2" />
+      <Card className="w-full overflow-visible" data-testid="card-mood-entry">
+        <CardContent className="flex flex-col items-center justify-center min-h-[200px] md:min-h-[300px] lg:min-h-[400px] p-8 md:p-10 lg:p-14">
+          <Skeleton className="h-20 w-20 md:h-24 md:w-24 rounded-full mb-6 animate-breathe" />
+          <Skeleton className="h-4 w-32 mb-3" />
           <Skeleton className="h-3 w-24" />
         </CardContent>
       </Card>
@@ -93,55 +93,61 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
 
   return (
     <>
-      <Card className="w-full" data-testid="card-mood-entry">
-        <CardContent className="flex flex-col items-center justify-center min-h-[200px] md:min-h-[300px] lg:min-h-[400px] p-6 md:p-8 lg:p-12">
+      <Card className="w-full overflow-visible relative transition-all duration-500 ease-elastic" data-testid="card-mood-entry">
+        {/* Iridescent border glow */}
+        <div className="absolute -inset-[2px] rounded-xl bg-gradient-to-r from-pink-500 via-purple-500 to-cyan-500 opacity-30 blur-sm animate-gradient-shift" style={{ backgroundSize: "200% 200%" }} />
+        
+        <CardContent className="relative bg-card rounded-xl flex flex-col items-center justify-center min-h-[200px] md:min-h-[300px] lg:min-h-[400px] p-8 md:p-10 lg:p-14">
           {mood ? (
-            <div className="text-center space-y-6">
-              <div className="space-y-2">
-                <p className="text-xs md:text-sm text-muted-foreground uppercase tracking-wide">
+            <div className="text-center space-y-8">
+              <div className="space-y-3">
+                <p className="text-xs md:text-sm text-muted-foreground uppercase tracking-[0.2em]">
                   Today's Mood
                 </p>
                 <p
-                  className="text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight"
+                  className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-wide psychedelic-gradient-text animate-breathe"
                   data-testid="text-mood-display"
+                  style={{ animationDuration: "5s" }}
                 >
                   {mood.mood}
                 </p>
               </div>
-              <div className="flex items-center justify-center gap-2 flex-wrap">
+              <div className="flex items-center justify-center gap-3 flex-wrap">
                 <Button
                   variant="outline"
                   onClick={() => setMoodDialogOpen(true)}
                   data-testid="button-edit-mood"
+                  className="transition-all duration-400 ease-elastic melted-corners"
                 >
                   <Pencil className="w-4 h-4 mr-2" />
-                  Edit Mood
+                  <span className="tracking-wide">Edit Mood</span>
                 </Button>
                 <Button
                   variant="outline"
                   onClick={() => setDeleteDialogOpen(true)}
-                  className="text-destructive hover:text-destructive"
+                  className="text-destructive hover:text-destructive transition-all duration-400 ease-elastic melted-corners"
                   data-testid="button-delete-mood"
                 >
                   <Trash2 className="w-4 h-4 mr-2" />
-                  Delete Mood
+                  <span className="tracking-wide">Delete Mood</span>
                 </Button>
               </div>
             </div>
           ) : (
-            <div className="text-center space-y-4">
-              <div className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-muted flex items-center justify-center mx-auto">
-                <span className="text-2xl md:text-3xl text-muted-foreground">?</span>
+            <div className="text-center space-y-6">
+              <div className="w-20 h-20 md:w-24 md:h-24 rounded-full bg-gradient-to-br from-pink-500/20 to-purple-500/20 flex items-center justify-center mx-auto animate-breathe liquid-border" style={{ animationDuration: "4s" }}>
+                <span className="text-3xl md:text-4xl text-muted-foreground">?</span>
               </div>
-              <p className="text-muted-foreground text-sm md:text-base" data-testid="text-no-entry">
+              <p className="text-muted-foreground text-sm md:text-base tracking-wide" data-testid="text-no-entry">
                 No mood entry for this day
               </p>
               <Button
                 onClick={() => setMoodDialogOpen(true)}
                 data-testid="button-add-mood"
+                className="glow-pulse transition-all duration-400 ease-elastic"
               >
                 <Plus className="w-4 h-4 mr-2" />
-                Add Mood
+                <span className="tracking-wide">Add Mood</span>
               </Button>
             </div>
           )}

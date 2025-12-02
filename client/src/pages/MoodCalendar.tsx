@@ -40,31 +40,41 @@ export default function MoodCalendar() {
   }, [today]);
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-6 md:px-6 md:py-8 lg:px-12 lg:py-12 flex flex-col">
-        <header className="mb-8 md:mb-10 lg:mb-12">
-          <DateNavigation
-            onPrevious={handlePrevious}
-            onToday={handleToday}
-            onNext={handleNext}
-            isPreviousDisabled={isPreviousDisabled}
-            isNextDisabled={isNextDisabled}
-          />
-        </header>
+    <div className="min-h-screen relative overflow-hidden">
+      {/* Cosmic background with gradient */}
+      <div className="fixed inset-0 cosmic-gradient opacity-20 pointer-events-none" />
+      
+      {/* Floating orbs for psychedelic atmosphere */}
+      <div className="fixed top-20 left-10 w-32 h-32 rounded-full bg-gradient-to-br from-pink-500/20 to-orange-500/20 blur-3xl animate-float pointer-events-none" />
+      <div className="fixed bottom-20 right-10 w-40 h-40 rounded-full bg-gradient-to-br from-purple-500/20 to-cyan-500/20 blur-3xl animate-float pointer-events-none" style={{ animationDelay: "-3s" }} />
+      <div className="fixed top-1/2 left-1/3 w-24 h-24 rounded-full bg-gradient-to-br from-lime-500/15 to-amber-500/15 blur-2xl animate-float pointer-events-none" style={{ animationDelay: "-1.5s" }} />
+      
+      <div className="relative z-10 min-h-screen bg-background/80 backdrop-blur-sm flex flex-col">
+        <div className="flex-1 w-full max-w-2xl mx-auto px-6 py-8 md:px-8 md:py-12 lg:px-16 lg:py-16 flex flex-col">
+          <header className="mb-10 md:mb-12 lg:mb-16">
+            <DateNavigation
+              onPrevious={handlePrevious}
+              onToday={handleToday}
+              onNext={handleNext}
+              isPreviousDisabled={isPreviousDisabled}
+              isNextDisabled={isNextDisabled}
+            />
+          </header>
 
-        <section className="mb-6 md:mb-8">
-          <DateDisplay date={currentDate} />
-        </section>
+          <section className="mb-8 md:mb-10 animate-float" style={{ animationDuration: "8s" }}>
+            <DateDisplay date={currentDate} />
+          </section>
 
-        <main className="flex-1">
-          <MoodEntryArea date={currentDate} />
-        </main>
+          <main className="flex-1">
+            <MoodEntryArea date={currentDate} />
+          </main>
 
-        <footer className="mt-8 md:mt-10 lg:mt-12 text-center">
-          <p className="text-xs md:text-sm text-muted-foreground/60">
-            Tracking available from November 1, 2024
-          </p>
-        </footer>
+          <footer className="mt-10 md:mt-12 lg:mt-16 text-center">
+            <p className="text-xs md:text-sm text-muted-foreground/60 tracking-wide">
+              Tracking available from November 1, 2024
+            </p>
+          </footer>
+        </div>
       </div>
     </div>
   );

@@ -6,9 +6,13 @@ export default {
   theme: {
     extend: {
       borderRadius: {
-        lg: ".5625rem", /* 9px */
-        md: ".375rem", /* 6px */
-        sm: ".1875rem", /* 3px */
+        lg: "1.5rem", /* Liquid melted corners */
+        md: "1rem", /* Softer curves */
+        sm: "0.5rem", /* Gentle rounding */
+      },
+      letterSpacing: {
+        psychedelic: "0.05em",
+        wide: "0.08em",
       },
       colors: {
         // Flat / base colors (regular buttons)
@@ -96,10 +100,46 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        "gradient-shift": {
+          "0%, 100%": { backgroundPosition: "0% 50%" },
+          "50%": { backgroundPosition: "100% 50%" },
+        },
+        "breathe": {
+          "0%, 100%": { transform: "scale(1)", opacity: "1" },
+          "50%": { transform: "scale(1.02)", opacity: "0.95" },
+        },
+        "glow-pulse": {
+          "0%, 100%": { boxShadow: "0 0 20px rgba(255, 0, 150, 0.3), 0 0 40px rgba(255, 0, 150, 0.1)" },
+          "50%": { boxShadow: "0 0 30px rgba(255, 0, 150, 0.5), 0 0 60px rgba(255, 0, 150, 0.2)" },
+        },
+        "float": {
+          "0%, 100%": { transform: "translateY(0px)" },
+          "50%": { transform: "translateY(-6px)" },
+        },
+        "liquid-wobble": {
+          "0%, 100%": { borderRadius: "60% 40% 30% 70% / 60% 30% 70% 40%" },
+          "25%": { borderRadius: "30% 60% 70% 40% / 50% 60% 30% 60%" },
+          "50%": { borderRadius: "50% 60% 30% 60% / 30% 40% 70% 50%" },
+          "75%": { borderRadius: "60% 40% 60% 40% / 70% 30% 50% 60%" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "gradient-shift": "gradient-shift 8s ease infinite",
+        "breathe": "breathe 4s ease-in-out infinite",
+        "glow-pulse": "glow-pulse 3s ease-in-out infinite",
+        "float": "float 6s ease-in-out infinite",
+        "liquid-wobble": "liquid-wobble 20s ease-in-out infinite",
+      },
+      transitionDuration: {
+        "400": "400ms",
+        "500": "500ms",
+        "600": "600ms",
+      },
+      transitionTimingFunction: {
+        "elastic": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+        "organic": "cubic-bezier(0.25, 0.46, 0.45, 0.94)",
       },
     },
   },
