@@ -109,13 +109,8 @@ export class MemStorage implements IStorage {
         break;
       }
       case "all": {
-        // Get all moods to find the earliest date
-        const allMoods = await db.select().from(moods).orderBy(asc(moods.date));
-        if (allMoods.length === 0) {
-          startDate = new Date(2024, 10, 1); // Nov 1, 2024 as minimum
-        } else {
-          startDate = new Date(allMoods[0].date);
-        }
+        // Always start from Nov 1, 2024 (app start date)
+        startDate = new Date(2024, 10, 1); // Nov 1, 2024
         endDate = today;
         break;
       }
@@ -246,7 +241,29 @@ export class MemStorage implements IStorage {
     while (currentMonth <= endDate) {
       const year = currentMonth.getFullYear();
       const month = currentMonth.getMonth();
-      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const fullDaysInMonth = new Date(year, month + 1, 0).getDate();
+      
+      // Calculate actual days to count for this month
+      // - For months before startDate's month: count from startDate's day
+      // - For the current month (endDate): only count up to endDate's day
+      // - For months in between: count full month
+      const monthStart = new Date(year, month, 1);
+      const monthEnd = new Date(year, month + 1, 0);
+      
+      let firstDay = 1;
+      let lastDay = fullDaysInMonth;
+      
+      // If this is the start month, begin from startDate's day
+      if (year === startDate.getFullYear() && month === startDate.getMonth()) {
+        firstDay = startDate.getDate();
+      }
+      
+      // If this is the end month, only count up to endDate's day
+      if (year === endDate.getFullYear() && month === endDate.getMonth()) {
+        lastDay = endDate.getDate();
+      }
+      
+      const totalDays = lastDay - firstDay + 1;
       
       const monthMoods = moodsData.filter(m => {
         const d = new Date(m.date);
@@ -256,7 +273,7 @@ export class MemStorage implements IStorage {
       summaries.push({
         month: month + 1,
         year,
-        totalDays: daysInMonth,
+        totalDays,
         entriesCount: monthMoods.length,
         moods: monthMoods.map(m => m.mood)
       });

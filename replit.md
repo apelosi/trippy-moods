@@ -76,7 +76,7 @@ Preferred communication style: Simple, everyday language.
 
 **Data Models**
 - `users` table: id (UUID), username (unique), password (hashed)
-- `moods` table: id (UUID), date (unique date field), mood (varchar 20 characters)
+- `moods` table: id (UUID), date (unique date field), mood (varchar 20 characters), journalEntry (text, optional)
 - Schemas defined in `shared/schema.ts` for cross-environment type sharing
 - Validation schemas automatically generated using `drizzle-zod`
 
