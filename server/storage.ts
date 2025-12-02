@@ -17,7 +17,7 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   getMoodByDate(date: string): Promise<Mood | undefined>;
   createMood(mood: InsertMood): Promise<Mood>;
-  updateMood(date: string, mood: string): Promise<Mood | undefined>;
+  updateMood(date: string, mood?: string, journalEntry?: string | null): Promise<Mood | undefined>;
   deleteMood(date: string): Promise<boolean>;
   getAnalytics(range: TimeFrame, referenceDate: string, year?: number): Promise<AnalyticsResponse>;
   getWrappedInsights(year: number): Promise<WrappedResponse>;
@@ -57,8 +57,18 @@ export class MemStorage implements IStorage {
     return result[0];
   }
 
-  async updateMood(date: string, mood: string): Promise<Mood | undefined> {
-    const result = await db.update(moods).set({ mood }).where(eq(moods.date, date)).returning();
+  async updateMood(date: string, mood?: string, journalEntry?: string | null): Promise<Mood | undefined> {
+    const updateData: Partial<{ mood: string; journalEntry: string | null }> = {};
+    if (mood !== undefined) {
+      updateData.mood = mood;
+    }
+    if (journalEntry !== undefined) {
+      updateData.journalEntry = journalEntry;
+    }
+    if (Object.keys(updateData).length === 0) {
+      return this.getMoodByDate(date);
+    }
+    const result = await db.update(moods).set(updateData).where(eq(moods.date, date)).returning();
     return result[0];
   }
 

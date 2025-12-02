@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertMoodSchema, type TimeFrame } from "@shared/schema";
 import { z } from "zod";
+import { generateMoodFromJournal } from "./services/openai";
 
 interface ApiLeagueMeme {
   url: string;
@@ -132,15 +133,49 @@ export async function registerRoutes(
     }
   });
 
+  // Generate mood from journal entry using OpenAI
+  app.post("/api/moods/generate-mood", async (req, res) => {
+    try {
+      const { journalEntry } = req.body;
+      if (!journalEntry || typeof journalEntry !== "string") {
+        res.status(400).json({ message: "Journal entry is required" });
+        return;
+      }
+      if (journalEntry.length > 2056) {
+        res.status(400).json({ message: "Journal entry must be 2056 characters or less" });
+        return;
+      }
+      
+      const mood = await generateMoodFromJournal(journalEntry);
+      res.json({ mood });
+    } catch (error) {
+      console.error("Error generating mood:", error);
+      res.status(500).json({ message: "Failed to generate mood from journal entry" });
+    }
+  });
+
   app.patch("/api/moods/:date", async (req, res) => {
     try {
       const { date } = req.params;
-      const { mood } = req.body;
-      if (!mood || typeof mood !== "string" || mood.length > 20) {
-        res.status(400).json({ message: "Invalid mood value" });
-        return;
+      const { mood, journalEntry } = req.body;
+      
+      // Validate mood if provided
+      if (mood !== undefined) {
+        if (typeof mood !== "string" || mood.length > 20) {
+          res.status(400).json({ message: "Invalid mood value (max 20 characters)" });
+          return;
+        }
       }
-      const updatedMood = await storage.updateMood(date, mood);
+      
+      // Validate journalEntry if provided
+      if (journalEntry !== undefined && journalEntry !== null) {
+        if (typeof journalEntry !== "string" || journalEntry.length > 2056) {
+          res.status(400).json({ message: "Invalid journal entry (max 2056 characters)" });
+          return;
+        }
+      }
+      
+      const updatedMood = await storage.updateMood(date, mood, journalEntry);
       if (updatedMood) {
         res.json(updatedMood);
       } else {

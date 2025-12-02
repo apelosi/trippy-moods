@@ -13,6 +13,7 @@ export const moods = pgTable("moods", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   date: date("date").notNull().unique(),
   mood: varchar("mood", { length: 20 }).notNull(),
+  journalEntry: text("journal_entry"),
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
@@ -23,6 +24,7 @@ export const insertUserSchema = createInsertSchema(users).pick({
 export const insertMoodSchema = createInsertSchema(moods).pick({
   date: true,
   mood: true,
+  journalEntry: true,
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;

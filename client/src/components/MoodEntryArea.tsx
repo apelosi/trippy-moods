@@ -5,7 +5,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Plus, Pencil, Trash2, Image, BookOpen, Sparkles, Loader2 } from "lucide-react";
 import MoodDialog from "./MoodDialog";
 import DeleteMoodDialog from "./DeleteMoodDialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -38,12 +39,18 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   const [meme, setMeme] = useState<Meme | null>(null);
   const [memeLoading, setMemeLoading] = useState(false);
   const [memeFetchAttempted, setMemeFetchAttempted] = useState(false);
+  const [viewMode, setViewMode] = useState<"meme" | "journal">("meme");
+  const [editingJournal, setEditingJournal] = useState(false);
+  const [journalText, setJournalText] = useState("");
+  const [isRegeneratingMood, setIsRegeneratingMood] = useState(false);
   
   const dateStr = format(date, "yyyy-MM-dd");
   
   useEffect(() => {
     setMeme(null);
     setMemeFetchAttempted(false);
+    setViewMode("meme");
+    setEditingJournal(false);
   }, [dateStr]);
 
   const { data: mood, isLoading } = useQuery<Mood>({
@@ -59,6 +66,14 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
       return res.json();
     },
   });
+
+  useEffect(() => {
+    if (mood?.journalEntry) {
+      setJournalText(mood.journalEntry);
+    } else {
+      setJournalText("");
+    }
+  }, [mood?.journalEntry]);
 
   const fetchMeme = async (moodText: string) => {
     setMemeLoading(true);
@@ -92,10 +107,14 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   }, [mood?.mood, dateStr, memeFetchAttempted]);
 
   const createMutation = useMutation({
-    mutationFn: async (moodText: string) => {
-      return apiRequest("POST", "/api/moods", { date: dateStr, mood: moodText });
+    mutationFn: async ({ moodText, journalEntry }: { moodText: string; journalEntry?: string }) => {
+      return apiRequest("POST", "/api/moods", { 
+        date: dateStr, 
+        mood: moodText,
+        journalEntry: journalEntry || null
+      });
     },
-    onSuccess: (_data, moodText) => {
+    onSuccess: (_data, { moodText }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setMoodDialogOpen(false);
       fetchMeme(moodText);
@@ -103,13 +122,19 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   });
 
   const updateMutation = useMutation({
-    mutationFn: async (moodText: string) => {
-      return apiRequest("PATCH", `/api/moods/${dateStr}`, { mood: moodText });
+    mutationFn: async ({ moodText, journalEntry }: { moodText?: string; journalEntry?: string | null }) => {
+      const payload: { mood?: string; journalEntry?: string | null } = {};
+      if (moodText !== undefined) payload.mood = moodText;
+      if (journalEntry !== undefined) payload.journalEntry = journalEntry;
+      return apiRequest("PATCH", `/api/moods/${dateStr}`, payload);
     },
-    onSuccess: (_data, moodText) => {
+    onSuccess: (_data, { moodText }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setMoodDialogOpen(false);
-      fetchMeme(moodText);
+      setEditingJournal(false);
+      if (moodText) {
+        fetchMeme(moodText);
+      }
     },
   });
 
@@ -124,11 +149,37 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
     },
   });
 
-  const handleSaveMood = (moodText: string) => {
+  const handleSaveMood = (moodText: string, journalEntry?: string) => {
     if (mood) {
-      updateMutation.mutate(moodText);
+      updateMutation.mutate({ moodText, journalEntry });
     } else {
-      createMutation.mutate(moodText);
+      createMutation.mutate({ moodText, journalEntry });
+    }
+  };
+
+  const handleSaveJournalEdit = async () => {
+    if (!journalText.trim()) return;
+    
+    setIsRegeneratingMood(true);
+    try {
+      const response = await fetch("/api/moods/generate-mood", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ journalEntry: journalText.trim() }),
+      });
+      
+      let newMood = "reflective";
+      if (response.ok) {
+        const data = await response.json();
+        newMood = data.mood;
+      }
+      
+      updateMutation.mutate({ moodText: newMood, journalEntry: journalText.trim() });
+    } catch (error) {
+      console.error("Error regenerating mood:", error);
+      updateMutation.mutate({ journalEntry: journalText.trim() });
+    } finally {
+      setIsRegeneratingMood(false);
     }
   };
 
@@ -138,6 +189,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
   const isDeleting = deleteMutation.isPending;
+  const hasJournal = !!mood?.journalEntry;
 
   if (isLoading) {
     return (
@@ -172,28 +224,121 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
                 </p>
               </div>
 
-              <div className="w-full max-w-xs mx-auto relative" data-testid="meme-container">
+              {hasJournal && (
+                <div className="flex justify-center gap-2" data-testid="view-toggle">
+                  <Button
+                    variant={viewMode === "meme" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => { setViewMode("meme"); setEditingJournal(false); }}
+                    data-testid="button-view-meme"
+                    className="transition-all duration-300"
+                  >
+                    <Image className="w-4 h-4 mr-2" />
+                    <span className="tracking-wide">Meme</span>
+                  </Button>
+                  <Button
+                    variant={viewMode === "journal" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setViewMode("journal")}
+                    data-testid="button-view-journal"
+                    className="transition-all duration-300"
+                  >
+                    <BookOpen className="w-4 h-4 mr-2" />
+                    <span className="tracking-wide">Journal</span>
+                  </Button>
+                </div>
+              )}
+
+              <div className="w-full max-w-xs mx-auto relative" data-testid="content-container">
                 <div className="absolute -inset-[3px] rounded-lg bg-gradient-to-r from-lime-400 via-cyan-400 to-purple-500 opacity-60 blur-[2px] animate-gradient-shift" style={{ backgroundSize: "200% 200%" }} />
                 <div className="relative rounded-lg overflow-hidden bg-black/20 backdrop-blur-sm">
-                  <AspectRatio ratio={1}>
-                    {memeLoading ? (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <div className="w-12 h-12 rounded-full border-4 border-purple-500 border-t-transparent animate-spin" />
-                      </div>
-                    ) : meme ? (
-                      <img
-                        src={meme.url}
-                        alt={meme.description || "Mood meme"}
-                        className="w-full h-full object-contain"
-                        data-testid="img-mood-meme"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center" data-testid="meme-not-found">
-                        <div className="text-4xl mb-2 opacity-60">~</div>
-                        <p className="text-sm text-muted-foreground">No meme vibes found</p>
-                      </div>
-                    )}
-                  </AspectRatio>
+                  {viewMode === "meme" ? (
+                    <AspectRatio ratio={1}>
+                      {memeLoading ? (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <div className="w-12 h-12 rounded-full border-4 border-purple-500 border-t-transparent animate-spin" />
+                        </div>
+                      ) : meme ? (
+                        <img
+                          src={meme.url}
+                          alt={meme.description || "Mood meme"}
+                          className="w-full h-full object-contain"
+                          data-testid="img-mood-meme"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center" data-testid="meme-not-found">
+                          <div className="text-4xl mb-2 opacity-60">~</div>
+                          <p className="text-sm text-muted-foreground">No meme vibes found</p>
+                        </div>
+                      )}
+                    </AspectRatio>
+                  ) : (
+                    <div className="p-4 min-h-[200px]" data-testid="journal-view">
+                      {editingJournal ? (
+                        <div className="space-y-3">
+                          <Textarea
+                            value={journalText}
+                            onChange={(e) => setJournalText(e.target.value.slice(0, 2056))}
+                            maxLength={2056}
+                            className="min-h-[150px] resize-none bg-transparent border-none focus:ring-0 text-sm"
+                            placeholder="Write about your day..."
+                            data-testid="input-journal-edit"
+                          />
+                          <p className="text-xs text-muted-foreground text-right">
+                            {journalText.length}/2056
+                          </p>
+                          <div className="flex gap-2 justify-end">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEditingJournal(false);
+                                setJournalText(mood.journalEntry || "");
+                              }}
+                              disabled={isRegeneratingMood || isSaving}
+                              data-testid="button-cancel-journal-edit"
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={handleSaveJournalEdit}
+                              disabled={!journalText.trim() || isRegeneratingMood || isSaving}
+                              data-testid="button-save-journal-edit"
+                            >
+                              {isRegeneratingMood ? (
+                                <>
+                                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                  Analyzing...
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="w-4 h-4 mr-2" />
+                                  Save & Regenerate
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <p className="text-sm text-left whitespace-pre-wrap" data-testid="text-journal-content">
+                            {mood.journalEntry}
+                          </p>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setEditingJournal(true)}
+                            className="w-full"
+                            data-testid="button-edit-journal"
+                          >
+                            <Pencil className="w-4 h-4 mr-2" />
+                            Edit Journal
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -254,6 +399,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
         onOpenChange={setMoodDialogOpen}
         onSave={handleSaveMood}
         initialMood={mood?.mood || ""}
+        initialJournalEntry={mood?.journalEntry || ""}
         isLoading={isSaving}
       />
 
