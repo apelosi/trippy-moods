@@ -167,21 +167,37 @@ export class MemStorage implements IStorage {
   }
 
   private calculateStats(dayEntries: DayEntry[], today: Date): AnalyticsStats {
-    const todayStr = this.formatDate(today);
-    const hasToday = dayEntries.some(d => d.date === todayStr && d.hasEntry);
-    
-    // Calculate current streak (must include today)
+    // Calculate current streak by walking backward from the most recent entry
+    // Streak only counts if most recent entry is today or yesterday
     let currentStreak = 0;
-    if (hasToday) {
-      const sortedEntries = [...dayEntries].sort((a, b) => 
-        new Date(b.date).getTime() - new Date(a.date).getTime()
-      );
+    const sortedEntries = [...dayEntries]
+      .filter(d => d.hasEntry)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    
+    if (sortedEntries.length > 0) {
+      const mostRecentDate = new Date(sortedEntries[0].date);
+      const todayStart = new Date(today);
+      todayStart.setHours(0, 0, 0, 0);
+      mostRecentDate.setHours(0, 0, 0, 0);
       
-      for (const entry of sortedEntries) {
-        if (entry.hasEntry) {
-          currentStreak++;
-        } else {
-          break;
+      const daysSinceLast = Math.round((todayStart.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24));
+      
+      // Only count a current streak if the most recent entry is today (0) or yesterday (1)
+      if (daysSinceLast <= 1) {
+        let lastDate = mostRecentDate;
+        currentStreak = 1;
+        
+        for (let i = 1; i < sortedEntries.length; i++) {
+          const currentDate = new Date(sortedEntries[i].date);
+          currentDate.setHours(0, 0, 0, 0);
+          const daysDiff = Math.round((lastDate.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24));
+          
+          if (daysDiff === 1) {
+            currentStreak++;
+            lastDate = currentDate;
+          } else {
+            break;
+          }
         }
       }
     }
