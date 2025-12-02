@@ -4,11 +4,13 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Pencil, Trash2, X, RefreshCw } from "lucide-react";
+import { AspectRatio } from "@/components/ui/aspect-ratio";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import MoodDialog from "./MoodDialog";
 import DeleteMoodDialog from "./DeleteMoodDialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Mood } from "@shared/schema";
+import dancingBearImage from "@assets/generated_images/psychedelic_grateful_dead_dancing_bear.png";
 
 interface Meme {
   url: string;
@@ -20,20 +22,28 @@ interface MoodEntryAreaProps {
   date: Date;
 }
 
+function hashCode(str: string): number {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash = hash & hash;
+  }
+  return Math.abs(hash);
+}
+
 export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   const [moodDialogOpen, setMoodDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [memes, setMemes] = useState<Meme[]>([]);
-  const [memesLoading, setMemesLoading] = useState(false);
-  const [showMemes, setShowMemes] = useState(false);
-  const [memesMoodText, setMemesMoodText] = useState<string>("");
+  const [meme, setMeme] = useState<Meme | null>(null);
+  const [memeLoading, setMemeLoading] = useState(false);
+  const [memeFetchAttempted, setMemeFetchAttempted] = useState(false);
   
   const dateStr = format(date, "yyyy-MM-dd");
   
   useEffect(() => {
-    setMemes([]);
-    setShowMemes(false);
-    setMemesMoodText("");
+    setMeme(null);
+    setMemeFetchAttempted(false);
   }, [dateStr]);
 
   const { data: mood, isLoading } = useQuery<Mood>({
@@ -50,22 +60,36 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
     },
   });
 
-  const fetchMemes = async (moodText: string) => {
-    setMemesLoading(true);
-    setShowMemes(true);
-    setMemesMoodText(moodText);
+  const fetchMeme = async (moodText: string) => {
+    setMemeLoading(true);
+    setMemeFetchAttempted(true);
     try {
       const res = await fetch(`/api/memes/${encodeURIComponent(moodText)}`);
       if (res.ok) {
         const data = await res.json();
-        setMemes(data.memes || []);
+        const memes: Meme[] = data.memes || [];
+        const imageMemes = memes.filter(m => m.type && m.type.startsWith("image"));
+        if (imageMemes.length > 0) {
+          const hash = hashCode(dateStr + moodText);
+          const selectedMeme = imageMemes[hash % imageMemes.length];
+          setMeme(selectedMeme);
+        } else {
+          setMeme(null);
+        }
       }
     } catch (error) {
-      console.error("Failed to fetch memes:", error);
+      console.error("Failed to fetch meme:", error);
+      setMeme(null);
     } finally {
-      setMemesLoading(false);
+      setMemeLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (mood?.mood && !meme && !memeLoading && !memeFetchAttempted) {
+      fetchMeme(mood.mood);
+    }
+  }, [mood?.mood, dateStr, memeFetchAttempted]);
 
   const createMutation = useMutation({
     mutationFn: async (moodText: string) => {
@@ -74,7 +98,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
     onSuccess: (_data, moodText) => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setMoodDialogOpen(false);
-      fetchMemes(moodText);
+      fetchMeme(moodText);
     },
   });
 
@@ -85,7 +109,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
     onSuccess: (_data, moodText) => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setMoodDialogOpen(false);
-      fetchMemes(moodText);
+      fetchMeme(moodText);
     },
   });
 
@@ -96,9 +120,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setDeleteDialogOpen(false);
-      setMemes([]);
-      setShowMemes(false);
-      setMemesMoodText("");
+      setMeme(null);
     },
   });
 
@@ -132,12 +154,11 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   return (
     <>
       <Card className="w-full overflow-visible relative transition-all duration-500 ease-elastic" data-testid="card-mood-entry">
-        {/* Iridescent border glow */}
         <div className="absolute -inset-[2px] rounded-xl bg-gradient-to-r from-pink-500 via-purple-500 to-cyan-500 opacity-30 blur-sm animate-gradient-shift" style={{ backgroundSize: "200% 200%" }} />
         
-        <CardContent className="relative bg-card rounded-xl flex flex-col items-center justify-center min-h-[200px] md:min-h-[300px] lg:min-h-[400px] p-8 md:p-10 lg:p-14">
+        <CardContent className="relative bg-card rounded-xl flex flex-col items-center justify-center p-8 md:p-10 lg:p-14">
           {mood ? (
-            <div className="text-center space-y-8">
+            <div className="text-center space-y-6 w-full">
               <div className="space-y-3">
                 <p className="text-xs md:text-sm text-muted-foreground uppercase tracking-[0.2em]">
                   Today's Mood
@@ -150,7 +171,33 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
                   {mood.mood}
                 </p>
               </div>
-              <div className="flex items-center justify-center gap-3 flex-wrap">
+
+              <div className="w-full max-w-xs mx-auto relative" data-testid="meme-container">
+                <div className="absolute -inset-[3px] rounded-lg bg-gradient-to-r from-lime-400 via-cyan-400 to-purple-500 opacity-60 blur-[2px] animate-gradient-shift" style={{ backgroundSize: "200% 200%" }} />
+                <div className="relative rounded-lg overflow-hidden bg-black/20 backdrop-blur-sm">
+                  <AspectRatio ratio={1}>
+                    {memeLoading ? (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <div className="w-12 h-12 rounded-full border-4 border-purple-500 border-t-transparent animate-spin" />
+                      </div>
+                    ) : meme ? (
+                      <img
+                        src={meme.url}
+                        alt={meme.description || "Mood meme"}
+                        className="w-full h-full object-contain"
+                        data-testid="img-mood-meme"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center" data-testid="meme-not-found">
+                        <div className="text-4xl mb-2 opacity-60">~</div>
+                        <p className="text-sm text-muted-foreground">No meme vibes found</p>
+                      </div>
+                    )}
+                  </AspectRatio>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center gap-3 flex-wrap pt-2">
                 <Button
                   variant="outline"
                   onClick={() => setMoodDialogOpen(true)}
@@ -172,9 +219,19 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
               </div>
             </div>
           ) : (
-            <div className="text-center space-y-6">
-              <div className="w-20 h-20 md:w-24 md:h-24 rounded-full bg-gradient-to-br from-pink-500/20 to-purple-500/20 flex items-center justify-center mx-auto animate-breathe liquid-border" style={{ animationDuration: "4s" }}>
-                <span className="text-3xl md:text-4xl text-muted-foreground">?</span>
+            <div className="text-center space-y-6 w-full">
+              <div className="w-full max-w-xs mx-auto relative" data-testid="bear-container">
+                <div className="absolute -inset-[3px] rounded-lg bg-gradient-to-r from-pink-400 via-purple-400 to-cyan-500 opacity-50 blur-[2px] animate-gradient-shift" style={{ backgroundSize: "200% 200%" }} />
+                <div className="relative rounded-lg overflow-hidden bg-black/10 backdrop-blur-sm">
+                  <AspectRatio ratio={1}>
+                    <img
+                      src={dancingBearImage}
+                      alt="Dancing bear - no mood set"
+                      className="w-full h-full object-contain p-2"
+                      data-testid="img-dancing-bear-empty"
+                    />
+                  </AspectRatio>
+                </div>
               </div>
               <p className="text-muted-foreground text-sm md:text-base tracking-wide" data-testid="text-no-entry">
                 No mood entry for this day
@@ -191,73 +248,6 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
           )}
         </CardContent>
       </Card>
-
-      {/* Memes Section */}
-      {showMemes && (
-        <Card className="w-full mt-6 overflow-visible relative" data-testid="card-memes">
-          <div className="absolute -inset-[2px] rounded-xl bg-gradient-to-r from-lime-500 via-cyan-500 to-purple-500 opacity-20 blur-sm animate-gradient-shift" style={{ backgroundSize: "200% 200%" }} />
-          
-          <CardContent className="relative bg-card rounded-xl p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold tracking-wide psychedelic-gradient-text">
-                Memes for "{memesMoodText}"
-              </h3>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => memesMoodText && fetchMemes(memesMoodText)}
-                  disabled={memesLoading}
-                  data-testid="button-refresh-memes"
-                >
-                  <RefreshCw className={`w-4 h-4 ${memesLoading ? "animate-spin" : ""}`} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setShowMemes(false)}
-                  data-testid="button-close-memes"
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-            </div>
-            
-            {memesLoading ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <Skeleton key={i} className="aspect-square rounded-lg" />
-                ))}
-              </div>
-            ) : memes.length > 0 ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3" data-testid="memes-grid">
-                {memes.map((meme, index) => (
-                  <a
-                    key={`${meme.url}-${index}`}
-                    href={meme.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="relative aspect-square rounded-lg overflow-hidden group hover-elevate transition-all duration-300"
-                    data-testid={`meme-${index}`}
-                  >
-                    <img
-                      src={meme.url}
-                      alt={meme.description || "Meme"}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                  </a>
-                ))}
-              </div>
-            ) : (
-              <p className="text-center text-muted-foreground py-8" data-testid="text-no-memes">
-                No memes found for this mood
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      )}
 
       <MoodDialog
         open={moodDialogOpen}
