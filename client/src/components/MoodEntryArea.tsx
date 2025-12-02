@@ -39,6 +39,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   const [meme, setMeme] = useState<Meme | null>(null);
   const [memeLoading, setMemeLoading] = useState(false);
   const [memeFetchAttempted, setMemeFetchAttempted] = useState(false);
+  const [memeRateLimited, setMemeRateLimited] = useState(false);
   const [viewMode, setViewMode] = useState<"meme" | "journal">("meme");
   const [editingJournal, setEditingJournal] = useState(false);
   const [journalText, setJournalText] = useState("");
@@ -49,6 +50,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   useEffect(() => {
     setMeme(null);
     setMemeFetchAttempted(false);
+    setMemeRateLimited(false);
     setViewMode("meme");
     setEditingJournal(false);
   }, [dateStr]);
@@ -78,6 +80,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   const fetchMeme = async (moodText: string) => {
     setMemeLoading(true);
     setMemeFetchAttempted(true);
+    setMemeRateLimited(false);
     try {
       const res = await fetch(`/api/memes/${encodeURIComponent(moodText)}`);
       if (res.ok) {
@@ -91,6 +94,12 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
         } else {
           setMeme(null);
         }
+      } else if (res.status === 402) {
+        // API League daily limit reached
+        setMemeRateLimited(true);
+        setMeme(null);
+      } else {
+        setMeme(null);
       }
     } catch (error) {
       console.error("Failed to fetch meme:", error);
@@ -265,6 +274,12 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
                           className="w-full h-full object-contain"
                           data-testid="img-mood-meme"
                         />
+                      ) : memeRateLimited ? (
+                        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center" data-testid="meme-rate-limited">
+                          <div className="text-4xl mb-2 opacity-60">!</div>
+                          <p className="text-sm text-muted-foreground">Meme API daily limit reached</p>
+                          <p className="text-xs text-muted-foreground/70 mt-1">(50/50 API League credits used today)</p>
+                        </div>
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center" data-testid="meme-not-found">
                           <div className="text-4xl mb-2 opacity-60">~</div>

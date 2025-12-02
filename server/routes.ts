@@ -86,7 +86,18 @@ export async function registerRoutes(
       });
       
       if (!response.ok) {
-        console.error("API League error:", response.status, await response.text());
+        const errorText = await response.text();
+        console.error("API League error:", response.status, errorText);
+        
+        // Check for rate limit (402 - daily points limit reached)
+        if (response.status === 402) {
+          res.status(402).json({ 
+            message: "API League daily limit reached",
+            code: "RATE_LIMIT_EXCEEDED"
+          });
+          return;
+        }
+        
         res.status(response.status).json({ message: "Failed to fetch memes from API League" });
         return;
       }
