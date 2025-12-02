@@ -2,7 +2,13 @@
 
 ## Overview
 
-This is a single-day mood tracking application that allows users to record and manage their daily emotional state. The application features a **psychedelic cosmic UI** with neon gradients, liquid animations, and a laid-back lava lamp vibe. Users can navigate through dates, view their mood for specific days, and create, edit, or delete mood entries.
+This is a mood tracking application that allows users to record and manage their daily emotional state. The application features a **psychedelic cosmic UI** with neon gradients, liquid animations, and a laid-back lava lamp vibe. Users can navigate through dates, view their mood for specific days, and create, edit, or delete mood entries.
+
+**Key Features:**
+- **Daily Mood Tracking**: Navigate dates from November 1, 2024 to present, add/edit/delete mood entries
+- **Comprehensive Analytics Dashboard**: Toggle between Daily and Analytics views with timeframe-based statistics (week/month/year/all-time)
+- **Visualizations**: Week grid, monthly calendar, yearly heatmaps showing mood completion
+- **Wrapped Insights Carousel**: Spotify Wrapped-style insights with navigation (total moods, favorite mood, longest streak, etc.)
 
 ## User Preferences
 
@@ -44,11 +50,14 @@ Preferred communication style: Simple, everyday language.
 
 **API Design**
 - RESTful endpoints under `/api` namespace
-- Routes:
+- Mood Routes:
   - `GET /api/moods/:date` - Retrieve mood entry for specific date (YYYY-MM-DD format)
   - `POST /api/moods` - Create new mood entry (validates against existing entries, returns 409 on conflict)
   - `PATCH /api/moods/:date` - Update existing mood entry
   - `DELETE /api/moods/:date` - Remove mood entry
+- Analytics Routes:
+  - `GET /api/analytics?range=week|month|year|all&date=YYYY-MM-DD&year=YYYY` - Get analytics data for specified timeframe
+  - `GET /api/analytics/wrapped?year=YYYY` - Get Spotify Wrapped-style insights for a year
 - Input validation using Zod schemas derived from Drizzle ORM models
 - Standardized error responses with appropriate HTTP status codes
 
