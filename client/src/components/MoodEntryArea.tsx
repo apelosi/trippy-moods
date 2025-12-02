@@ -11,9 +11,9 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Mood } from "@shared/schema";
 
 interface Meme {
-  id: number;
   url: string;
   type: string;
+  description?: string;
 }
 
 interface MoodEntryAreaProps {
@@ -26,12 +26,14 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   const [memes, setMemes] = useState<Meme[]>([]);
   const [memesLoading, setMemesLoading] = useState(false);
   const [showMemes, setShowMemes] = useState(false);
+  const [memesMoodText, setMemesMoodText] = useState<string>("");
   
   const dateStr = format(date, "yyyy-MM-dd");
   
   useEffect(() => {
     setMemes([]);
     setShowMemes(false);
+    setMemesMoodText("");
   }, [dateStr]);
 
   const { data: mood, isLoading } = useQuery<Mood>({
@@ -51,6 +53,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   const fetchMemes = async (moodText: string) => {
     setMemesLoading(true);
     setShowMemes(true);
+    setMemesMoodText(moodText);
     try {
       const res = await fetch(`/api/memes/${encodeURIComponent(moodText)}`);
       if (res.ok) {
@@ -93,6 +96,9 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setDeleteDialogOpen(false);
+      setMemes([]);
+      setShowMemes(false);
+      setMemesMoodText("");
     },
   });
 
@@ -194,13 +200,13 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
           <CardContent className="relative bg-card rounded-xl p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold tracking-wide psychedelic-gradient-text">
-                Memes for "{mood?.mood}"
+                Memes for "{memesMoodText}"
               </h3>
               <div className="flex items-center gap-2">
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => mood && fetchMemes(mood.mood)}
+                  onClick={() => memesMoodText && fetchMemes(memesMoodText)}
                   disabled={memesLoading}
                   data-testid="button-refresh-memes"
                 >
@@ -225,18 +231,18 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
               </div>
             ) : memes.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3" data-testid="memes-grid">
-                {memes.map((meme) => (
+                {memes.map((meme, index) => (
                   <a
-                    key={meme.id}
+                    key={`${meme.url}-${index}`}
                     href={meme.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="relative aspect-square rounded-lg overflow-hidden group hover-elevate transition-all duration-300"
-                    data-testid={`meme-${meme.id}`}
+                    data-testid={`meme-${index}`}
                   >
                     <img
                       src={meme.url}
-                      alt="Meme"
+                      alt={meme.description || "Meme"}
                       className="w-full h-full object-cover"
                       loading="lazy"
                     />

@@ -5,13 +5,16 @@ import { insertMoodSchema, type TimeFrame } from "@shared/schema";
 import { z } from "zod";
 
 interface ApiLeagueMeme {
-  id: number;
   url: string;
   type: string;
+  description?: string;
+  width?: number;
+  height?: number;
 }
 
 interface ApiLeagueResponse {
   memes: ApiLeagueMeme[];
+  available?: number;
 }
 
 const analyticsQuerySchema = z.object({
