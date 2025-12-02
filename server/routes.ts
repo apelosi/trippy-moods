@@ -4,6 +4,16 @@ import { storage } from "./storage";
 import { insertMoodSchema, type TimeFrame } from "@shared/schema";
 import { z } from "zod";
 
+interface ApiLeagueMeme {
+  id: number;
+  url: string;
+  type: string;
+}
+
+interface ApiLeagueResponse {
+  memes: ApiLeagueMeme[];
+}
+
 const analyticsQuerySchema = z.object({
   range: z.enum(["week", "month", "year", "all"]),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -49,6 +59,39 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error getting wrapped insights:", error);
       res.status(500).json({ message: "Failed to get wrapped insights" });
+    }
+  });
+
+  // Meme search endpoint
+  app.get("/api/memes/:mood", async (req, res) => {
+    try {
+      const { mood } = req.params;
+      const apiKey = process.env.APILEAGUE_API_KEY;
+      
+      if (!apiKey) {
+        res.status(500).json({ message: "API League API key not configured" });
+        return;
+      }
+      
+      const url = `https://api.apileague.com/search-memes?keywords=${encodeURIComponent(mood)}&number=20&media-type=image`;
+      
+      const response = await fetch(url, {
+        headers: {
+          "x-api-key": apiKey
+        }
+      });
+      
+      if (!response.ok) {
+        console.error("API League error:", response.status, await response.text());
+        res.status(response.status).json({ message: "Failed to fetch memes from API League" });
+        return;
+      }
+      
+      const data = await response.json() as ApiLeagueResponse;
+      res.json({ memes: data.memes || [] });
+    } catch (error) {
+      console.error("Error fetching memes:", error);
+      res.status(500).json({ message: "Failed to fetch memes" });
     }
   });
 
