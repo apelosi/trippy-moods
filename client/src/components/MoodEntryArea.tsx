@@ -10,7 +10,7 @@ import MoodDialog from "./MoodDialog";
 import DeleteMoodDialog from "./DeleteMoodDialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Mood } from "@shared/schema";
-import dancingBearImage from "@assets/generated_images/psychedelic_grateful_dead_dancing_bear.png";
+import dancingBearImage from "@assets/generated_images/dancing_bear_with_choose_a_mood_text.png";
 
 interface Meme {
   url: string;
