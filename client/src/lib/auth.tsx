@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginMutation = useMutation({
     mutationFn: async ({ email, password, rememberMe }: { email: string; password: string; rememberMe: boolean }) => {
-      return apiRequest("/api/auth/login", "POST", { email, password, rememberMe });
+      return apiRequest("POST", "/api/auth/login", { email, password, rememberMe });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signupMutation = useMutation({
     mutationFn: async ({ email, password }: { email: string; password: string }) => {
-      const response = await apiRequest("/api/auth/signup", "POST", { email, password });
+      const response = await apiRequest("POST", "/api/auth/signup", { email, password });
       return response.json() as Promise<{ user: User; emailSent: boolean }>;
     },
     onSuccess: () => {
@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("/api/auth/logout", "POST");
+      return apiRequest("POST", "/api/auth/logout");
     },
     onSuccess: () => {
       queryClient.setQueryData(["/api/auth/me"], null);
@@ -79,13 +79,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendConfirmationMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("/api/auth/resend-confirmation", "POST");
+      return apiRequest("POST", "/api/auth/resend-confirmation");
     },
   });
 
   const confirmEmailMutation = useMutation({
     mutationFn: async (token: string) => {
-      return apiRequest("/api/auth/confirm-email", "POST", { token });
+      return apiRequest("POST", "/api/auth/confirm-email", { token });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setNameMutation = useMutation({
     mutationFn: async (name: string) => {
-      return apiRequest("/api/auth/set-name", "POST", { name });
+      return apiRequest("POST", "/api/auth/set-name", { name });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
@@ -103,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateColorMutation = useMutation({
     mutationFn: async (colorPreference: string) => {
-      return apiRequest("/api/auth/color-preference", "PATCH", { colorPreference });
+      return apiRequest("PATCH", "/api/auth/color-preference", { colorPreference });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
@@ -112,13 +112,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const changePasswordMutation = useMutation({
     mutationFn: async ({ currentPassword, newPassword, confirmPassword }: { currentPassword: string; newPassword: string; confirmPassword: string }) => {
-      return apiRequest("/api/auth/change-password", "POST", { currentPassword, newPassword, confirmPassword });
+      return apiRequest("POST", "/api/auth/change-password", { currentPassword, newPassword, confirmPassword });
     },
   });
 
   const deleteAccountMutation = useMutation({
     mutationFn: async (password: string) => {
-      return apiRequest("/api/auth/delete-account", "DELETE", { password });
+      return apiRequest("DELETE", "/api/auth/delete-account", { password });
     },
     onSuccess: () => {
       queryClient.setQueryData(["/api/auth/me"], null);
@@ -128,13 +128,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const forgotPasswordMutation = useMutation({
     mutationFn: async (email: string) => {
-      return apiRequest("/api/auth/forgot-password", "POST", { email });
+      return apiRequest("POST", "/api/auth/forgot-password", { email });
     },
   });
 
   const resetPasswordMutation = useMutation({
     mutationFn: async ({ token, newPassword, confirmPassword }: { token: string; newPassword: string; confirmPassword: string }) => {
-      return apiRequest("/api/auth/reset-password", "POST", { token, newPassword, confirmPassword });
+      return apiRequest("POST", "/api/auth/reset-password", { token, newPassword, confirmPassword });
     },
   });
 
