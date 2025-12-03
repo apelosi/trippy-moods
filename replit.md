@@ -115,3 +115,8 @@ Preferred communication style: Simple, everyday language.
 - **clsx** and **tailwind-merge** - Conditional CSS class name composition
 - **class-variance-authority** - Type-safe variant API for component styling
 - **nanoid** - Unique ID generation for cache busting in development
+
+**AI Services**
+- **OpenAI via Replit AI Integrations** - Uses gpt-5.1 model for mood generation from journal entries
+- No personal API key required - charges billed to Replit credits
+- Environment variables: `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY`
