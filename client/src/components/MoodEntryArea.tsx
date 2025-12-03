@@ -11,7 +11,7 @@ import MoodDialog from "./MoodDialog";
 import DeleteMoodDialog from "./DeleteMoodDialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Mood } from "@shared/schema";
-import dancingBearImage from "@assets/generated_images/dancing_bear_with_choose_a_mood_text.png";
+import dancingBearImage from "@assets/generated_images/rainbow_dancing_bear_no_text.png";
 
 interface Meme {
   url: string;
