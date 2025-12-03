@@ -45,12 +45,20 @@ const FROM_EMAIL = "noreply@vibez.ventures";
 const APP_NAME = "Trippy Moods";
 
 function getBaseUrl(): string {
-  // In production, use the deployed URL
-  if (process.env.REPL_SLUG && process.env.REPL_OWNER) {
-    return `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+  // Use REPLIT_DEV_DOMAIN for development environment (current Replit format)
+  if (process.env.REPLIT_DEV_DOMAIN) {
+    return `https://${process.env.REPLIT_DEV_DOMAIN}`;
   }
-  // Fallback for development
-  return process.env.BASE_URL || 'http://localhost:5000';
+  // Fallback to REPLIT_DOMAINS if available
+  if (process.env.REPLIT_DOMAINS) {
+    return `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`;
+  }
+  // Custom BASE_URL if set (for production/custom domains)
+  if (process.env.BASE_URL) {
+    return process.env.BASE_URL;
+  }
+  // Fallback for local development
+  return 'http://localhost:5000';
 }
 
 export async function sendConfirmationEmail(email: string, token: string): Promise<boolean> {
