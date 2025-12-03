@@ -6,7 +6,7 @@ This is a mood tracking application that allows users to record and manage their
 
 **Key Features:**
 - **Daily Mood Tracking**: Navigate dates from November 1, 2024 to present, add/edit/delete mood entries
-- **Meme Integration**: After saving a mood, fetches and displays a single representative meme from API League based on the mood keyword. Shows a Grateful Dead dancing bear fallback when no mood exists for a day.
+- **Meme Integration**: When creating or updating a mood, the server fetches a meme from API League and caches the URL in the `meme_url` column. This prevents repeated API calls and saves credits. Shows a Grateful Dead dancing bear fallback when no mood exists for a day.
 - **Comprehensive Analytics Dashboard**: Toggle between Daily and Analytics views with timeframe-based statistics (week/month/year/all-time)
 - **Visualizations**: Week grid, monthly calendar, yearly heatmaps showing mood completion
 - **Wrapped Insights Carousel**: Spotify Wrapped-style insights with navigation (total moods, favorite mood, longest streak, etc.)

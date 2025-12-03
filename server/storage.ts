@@ -34,7 +34,7 @@ export interface IStorage {
   // Mood management (now user-specific)
   getMoodByDate(date: string, userId?: string): Promise<Mood | undefined>;
   createMood(mood: InternalInsertMood): Promise<Mood>;
-  updateMood(date: string, userId: string, mood?: string, journalEntry?: string | null): Promise<Mood | undefined>;
+  updateMood(date: string, userId: string, updates: { mood?: string; journalEntry?: string | null; memeUrl?: string | null }): Promise<Mood | undefined>;
   deleteMood(date: string, userId: string): Promise<boolean>;
   
   // Analytics (now user-specific)
@@ -139,13 +139,16 @@ export class MemStorage implements IStorage {
     return result[0];
   }
 
-  async updateMood(date: string, userId: string, mood?: string, journalEntry?: string | null): Promise<Mood | undefined> {
-    const updateData: Partial<{ mood: string; journalEntry: string | null }> = {};
-    if (mood !== undefined) {
-      updateData.mood = mood;
+  async updateMood(date: string, userId: string, updates: { mood?: string; journalEntry?: string | null; memeUrl?: string | null }): Promise<Mood | undefined> {
+    const updateData: Partial<{ mood: string; journalEntry: string | null; memeUrl: string | null }> = {};
+    if (updates.mood !== undefined) {
+      updateData.mood = updates.mood;
     }
-    if (journalEntry !== undefined) {
-      updateData.journalEntry = journalEntry;
+    if (updates.journalEntry !== undefined) {
+      updateData.journalEntry = updates.journalEntry;
+    }
+    if (updates.memeUrl !== undefined) {
+      updateData.memeUrl = updates.memeUrl;
     }
     if (Object.keys(updateData).length === 0) {
       return this.getMoodByDate(date, userId);

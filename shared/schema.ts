@@ -31,6 +31,7 @@ export const moods = pgTable("moods", {
   date: date("date").notNull(),
   mood: varchar("mood", { length: 20 }).notNull(),
   journalEntry: text("journal_entry"),
+  memeUrl: text("meme_url"), // Cached meme URL to avoid repeated API calls
 }, (table) => ({
   userDateIdx: index("user_date_idx").on(table.userId, table.date),
   userDateUnique: unique("user_date_unique").on(table.userId, table.date),
@@ -97,12 +98,13 @@ export const insertMoodSchema = createInsertSchema(moods).pick({
   journalEntry: true,
 });
 
-// Internal schema with userId for server-side use
+// Internal schema with userId and memeUrl for server-side use
 export const internalInsertMoodSchema = createInsertSchema(moods).pick({
   date: true,
   mood: true,
   journalEntry: true,
   userId: true,
+  memeUrl: true,
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;

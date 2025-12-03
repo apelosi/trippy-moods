@@ -40,6 +40,52 @@ interface ApiLeagueResponse {
   available?: number;
 }
 
+// Helper function to fetch and select a meme URL from API League
+async function fetchMemeUrl(moodText: string, dateStr: string): Promise<string | null> {
+  try {
+    const apiKey = process.env.APILEAGUE_API_KEY;
+    if (!apiKey) {
+      console.error("API League API key not configured");
+      return null;
+    }
+    
+    const url = `https://api.apileague.com/search-memes?keywords=${encodeURIComponent(moodText)}&number=20&media-type=image`;
+    
+    const response = await fetch(url, {
+      headers: {
+        "x-api-key": apiKey
+      }
+    });
+    
+    if (!response.ok) {
+      console.error("API League error:", response.status, await response.text());
+      return null;
+    }
+    
+    const data = await response.json() as ApiLeagueResponse;
+    const memes = data.memes || [];
+    const imageMemes = memes.filter(m => m.type && m.type.startsWith("image"));
+    
+    if (imageMemes.length > 0) {
+      // Use a deterministic selection based on date and mood
+      let hash = 0;
+      const str = dateStr + moodText;
+      for (let i = 0; i < str.length; i++) {
+        const char = str.charCodeAt(i);
+        hash = ((hash << 5) - hash) + char;
+        hash = hash & hash;
+      }
+      const index = Math.abs(hash) % imageMemes.length;
+      return imageMemes[index].url;
+    }
+    
+    return null;
+  } catch (error) {
+    console.error("Error fetching meme:", error);
+    return null;
+  }
+}
+
 const analyticsQuerySchema = z.object({
   range: z.enum(["week", "month", "year", "all"]),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -610,7 +656,12 @@ export async function registerRoutes(
         res.status(409).json({ message: "Mood already exists for this date" });
         return;
       }
-      const mood = await storage.createMood(validatedData);
+      
+      // Fetch and cache meme URL for this mood
+      const memeUrl = await fetchMemeUrl(validatedData.mood, validatedData.date);
+      const moodWithMeme = { ...validatedData, memeUrl };
+      
+      const mood = await storage.createMood(moodWithMeme);
       res.status(201).json(mood);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -663,7 +714,22 @@ export async function registerRoutes(
         }
       }
       
-      const updatedMood = await storage.updateMood(date, req.session.userId!, mood, journalEntry);
+      // Build updates object
+      const updates: { mood?: string; journalEntry?: string | null; memeUrl?: string | null } = {};
+      
+      if (journalEntry !== undefined) {
+        updates.journalEntry = journalEntry;
+      }
+      
+      // Only fetch new meme if mood is changing
+      if (mood !== undefined) {
+        updates.mood = mood;
+        // Fetch new meme for the new mood
+        const memeUrl = await fetchMemeUrl(mood, date);
+        updates.memeUrl = memeUrl;
+      }
+      
+      const updatedMood = await storage.updateMood(date, req.session.userId!, updates);
       if (updatedMood) {
         res.json(updatedMood);
       } else {

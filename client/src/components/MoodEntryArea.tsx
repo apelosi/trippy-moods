@@ -13,33 +13,13 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Mood } from "@shared/schema";
 import dancingBearImage from "@assets/generated_images/rainbow_dancing_bear_no_text.png";
 
-interface Meme {
-  url: string;
-  type: string;
-  description?: string;
-}
-
 interface MoodEntryAreaProps {
   date: Date;
-}
-
-function hashCode(str: string): number {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash;
-  }
-  return Math.abs(hash);
 }
 
 export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   const [moodDialogOpen, setMoodDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [meme, setMeme] = useState<Meme | null>(null);
-  const [memeLoading, setMemeLoading] = useState(false);
-  const [memeFetchAttempted, setMemeFetchAttempted] = useState(false);
-  const [memeRateLimited, setMemeRateLimited] = useState(false);
   const [viewMode, setViewMode] = useState<"meme" | "journal">("meme");
   const [editingJournal, setEditingJournal] = useState(false);
   const [journalText, setJournalText] = useState("");
@@ -48,9 +28,6 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
   const dateStr = format(date, "yyyy-MM-dd");
   
   useEffect(() => {
-    setMeme(null);
-    setMemeFetchAttempted(false);
-    setMemeRateLimited(false);
     setViewMode("meme");
     setEditingJournal(false);
   }, [dateStr]);
@@ -77,44 +54,7 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
     }
   }, [mood?.journalEntry]);
 
-  const fetchMeme = async (moodText: string) => {
-    setMemeLoading(true);
-    setMemeFetchAttempted(true);
-    setMemeRateLimited(false);
-    try {
-      const res = await fetch(`/api/memes/${encodeURIComponent(moodText)}`);
-      if (res.ok) {
-        const data = await res.json();
-        const memes: Meme[] = data.memes || [];
-        const imageMemes = memes.filter(m => m.type && m.type.startsWith("image"));
-        if (imageMemes.length > 0) {
-          const hash = hashCode(dateStr + moodText);
-          const selectedMeme = imageMemes[hash % imageMemes.length];
-          setMeme(selectedMeme);
-        } else {
-          setMeme(null);
-        }
-      } else if (res.status === 402) {
-        // API League daily limit reached
-        setMemeRateLimited(true);
-        setMeme(null);
-      } else {
-        setMeme(null);
-      }
-    } catch (error) {
-      console.error("Failed to fetch meme:", error);
-      setMeme(null);
-    } finally {
-      setMemeLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (mood?.mood && !meme && !memeLoading && !memeFetchAttempted) {
-      fetchMeme(mood.mood);
-    }
-  }, [mood?.mood, dateStr, memeFetchAttempted]);
-
+  // Meme is now cached server-side and returned with mood data - no client-side fetching needed
   const createMutation = useMutation({
     mutationFn: async ({ moodText, journalEntry }: { moodText: string; journalEntry?: string }) => {
       return apiRequest("POST", "/api/moods", { 
@@ -123,10 +63,9 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
         journalEntry: journalEntry || null
       });
     },
-    onSuccess: (_data, { moodText }) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setMoodDialogOpen(false);
-      fetchMeme(moodText);
     },
   });
 
@@ -137,13 +76,10 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
       if (journalEntry !== undefined) payload.journalEntry = journalEntry;
       return apiRequest("PATCH", `/api/moods/${dateStr}`, payload);
     },
-    onSuccess: (_data, { moodText }) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setMoodDialogOpen(false);
       setEditingJournal(false);
-      if (moodText) {
-        fetchMeme(moodText);
-      }
     },
   });
 
@@ -154,7 +90,6 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/moods", dateStr] });
       setDeleteDialogOpen(false);
-      setMeme(null);
     },
   });
 
@@ -263,23 +198,13 @@ export default function MoodEntryArea({ date }: MoodEntryAreaProps) {
                 <div className="relative rounded-lg overflow-hidden bg-black/20 backdrop-blur-sm">
                   {viewMode === "meme" ? (
                     <AspectRatio ratio={1}>
-                      {memeLoading ? (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <div className="w-12 h-12 rounded-full border-4 border-purple-500 border-t-transparent animate-spin" />
-                        </div>
-                      ) : meme ? (
+                      {mood.memeUrl ? (
                         <img
-                          src={meme.url}
-                          alt={meme.description || "Mood meme"}
+                          src={mood.memeUrl}
+                          alt="Mood meme"
                           className="w-full h-full object-contain"
                           data-testid="img-mood-meme"
                         />
-                      ) : memeRateLimited ? (
-                        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center" data-testid="meme-rate-limited">
-                          <div className="text-4xl mb-2 opacity-60">!</div>
-                          <p className="text-sm text-muted-foreground">Meme API daily limit reached</p>
-                          <p className="text-xs text-muted-foreground/70 mt-1">(50/50 API League credits used today)</p>
-                        </div>
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center" data-testid="meme-not-found">
                           <div className="text-4xl mb-2 opacity-60">~</div>
