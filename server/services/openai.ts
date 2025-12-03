@@ -1,11 +1,17 @@
 import OpenAI from "openai";
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+// This is using Replit's AI Integrations service, which provides OpenAI-compatible API access
+// without requiring your own OpenAI API key. Charges are billed to your Replit credits.
+// the newest OpenAI model is "gpt-5.1" - do not change this unless explicitly requested by the user
+const openai = new OpenAI({
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY
+});
 
 export async function generateMoodFromJournal(journalEntry: string): Promise<string> {
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-4o",
+      model: "gpt-5.1", // Latest OpenAI model via Replit AI Integrations
       messages: [
         {
           role: "system",
