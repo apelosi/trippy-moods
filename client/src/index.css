@@ -538,3 +538,59 @@ button, a, input, [role="button"] {
   animation: lava-blob-6 24s ease-in-out infinite;
   animation-delay: -7s;
 }
+
+/* Psychedelic Button - Gradient neon glow effect */
+.psychedelic-button {
+  @apply relative overflow-hidden font-semibold tracking-wide;
+  background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--accent)) 100%);
+  border: none;
+  color: white;
+  box-shadow: 0 0 20px rgba(255, 0, 150, 0.4), 0 0 40px rgba(0, 255, 255, 0.2);
+  transition: all 0.3s ease;
+}
+
+.psychedelic-button:hover {
+  box-shadow: 0 0 30px rgba(255, 0, 150, 0.6), 0 0 60px rgba(0, 255, 255, 0.3);
+  transform: translateY(-2px);
+}
+
+.psychedelic-button:active {
+  transform: translateY(0);
+}
+
+.psychedelic-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, transparent 0%, rgba(255, 255, 255, 0.2) 50%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.psychedelic-button:hover::before {
+  opacity: 1;
+}
+
+/* Gradient shift animation for text/headings */
+@keyframes gradient-shift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Breathing animation */
+@keyframes breathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+}
+
+.animate-breathe {
+  animation: breathe 4s ease-in-out infinite;
+}

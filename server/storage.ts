@@ -1,63 +1,145 @@
 import { 
-  type User, type InsertUser, type Mood, type InsertMood, moods,
+  type User, type InsertUser, type Mood, type InternalInsertMood, moods, users, emailTokens,
   type TimeFrame, type AnalyticsResponse, type AnalyticsStats,
-  type DayEntry, type MonthSummary, type WrappedInsight, type WrappedResponse
+  type DayEntry, type MonthSummary, type WrappedInsight, type WrappedResponse,
+  type EmailToken
 } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { randomUUID, randomBytes } from "crypto";
 import { drizzle } from "drizzle-orm/neon-http";
 import { neon } from "@neondatabase/serverless";
-import { eq, gte, lte, and, sql as drizzleSql, asc, desc } from "drizzle-orm";
+import { eq, gte, lte, and, sql as drizzleSql, asc, desc, isNull } from "drizzle-orm";
+import bcrypt from "bcrypt";
 
 const sqlClient = neon(process.env.DATABASE_URL!);
 const db = drizzle(sqlClient);
 
+const SALT_ROUNDS = 10;
+
 export interface IStorage {
+  // User management
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
-  getMoodByDate(date: string): Promise<Mood | undefined>;
-  createMood(mood: InsertMood): Promise<Mood>;
-  updateMood(date: string, mood?: string, journalEntry?: string | null): Promise<Mood | undefined>;
-  deleteMood(date: string): Promise<boolean>;
-  getAnalytics(range: TimeFrame, referenceDate: string, year?: number): Promise<AnalyticsResponse>;
-  getWrappedInsights(year: number): Promise<WrappedResponse>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(email: string, password: string): Promise<User>;
+  updateUser(id: string, updates: Partial<Pick<User, 'name' | 'emailConfirmed' | 'colorPreference' | 'password' | 'lastGreetingDate' | 'cachedGreeting'>>): Promise<User | undefined>;
+  deleteUser(id: string): Promise<boolean>;
+  verifyPassword(user: User, password: string): Promise<boolean>;
+  hashPassword(password: string): Promise<string>;
+  
+  // Email tokens
+  createEmailToken(userId: string, type: 'confirmation' | 'password_reset'): Promise<string>;
+  getEmailToken(token: string): Promise<EmailToken | undefined>;
+  deleteEmailToken(token: string): Promise<boolean>;
+  deleteUserTokens(userId: string, type?: 'confirmation' | 'password_reset'): Promise<void>;
+  
+  // Mood management (now user-specific)
+  getMoodByDate(date: string, userId?: string): Promise<Mood | undefined>;
+  createMood(mood: InternalInsertMood): Promise<Mood>;
+  updateMood(date: string, userId: string, mood?: string, journalEntry?: string | null): Promise<Mood | undefined>;
+  deleteMood(date: string, userId: string): Promise<boolean>;
+  
+  // Analytics (now user-specific)
+  getAnalytics(range: TimeFrame, referenceDate: string, userId: string, year?: number): Promise<AnalyticsResponse>;
+  getWrappedInsights(year: number, userId: string): Promise<WrappedResponse>;
 }
 
 export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+  constructor() {}
 
-  constructor() {
-    this.users = new Map();
-  }
-
+  // User management
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
-  }
-
-  async getMoodByDate(date: string): Promise<Mood | undefined> {
-    const result = await db.select().from(moods).where(eq(moods.date, date)).limit(1);
+    const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
     return result[0];
   }
 
-  async createMood(insertMood: InsertMood): Promise<Mood> {
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+    return result[0];
+  }
+
+  async createUser(email: string, password: string): Promise<User> {
+    const hashedPassword = await this.hashPassword(password);
+    const result = await db.insert(users).values({
+      email: email.toLowerCase(),
+      password: hashedPassword,
+      emailConfirmed: false,
+      colorPreference: 'cosmic',
+    }).returning();
+    return result[0];
+  }
+
+  async updateUser(id: string, updates: Partial<Pick<User, 'name' | 'emailConfirmed' | 'colorPreference' | 'password' | 'lastGreetingDate' | 'cachedGreeting'>>): Promise<User | undefined> {
+    const result = await db.update(users).set(updates).where(eq(users.id, id)).returning();
+    return result[0];
+  }
+
+  async deleteUser(id: string): Promise<boolean> {
+    // This will cascade delete moods and email tokens due to foreign key constraints
+    const result = await db.delete(users).where(eq(users.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async verifyPassword(user: User, password: string): Promise<boolean> {
+    return bcrypt.compare(password, user.password);
+  }
+
+  async hashPassword(password: string): Promise<string> {
+    return bcrypt.hash(password, SALT_ROUNDS);
+  }
+
+  // Email tokens
+  async createEmailToken(userId: string, type: 'confirmation' | 'password_reset'): Promise<string> {
+    // Delete existing tokens of this type for the user
+    await this.deleteUserTokens(userId, type);
+    
+    const token = randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+    
+    await db.insert(emailTokens).values({
+      userId,
+      token,
+      type,
+      expiresAt,
+    });
+    
+    return token;
+  }
+
+  async getEmailToken(token: string): Promise<EmailToken | undefined> {
+    const result = await db.select().from(emailTokens).where(eq(emailTokens.token, token)).limit(1);
+    return result[0];
+  }
+
+  async deleteEmailToken(token: string): Promise<boolean> {
+    const result = await db.delete(emailTokens).where(eq(emailTokens.token, token)).returning();
+    return result.length > 0;
+  }
+
+  async deleteUserTokens(userId: string, type?: 'confirmation' | 'password_reset'): Promise<void> {
+    if (type) {
+      await db.delete(emailTokens).where(and(eq(emailTokens.userId, userId), eq(emailTokens.type, type)));
+    } else {
+      await db.delete(emailTokens).where(eq(emailTokens.userId, userId));
+    }
+  }
+
+  // Mood management
+  async getMoodByDate(date: string, userId?: string): Promise<Mood | undefined> {
+    if (userId) {
+      const result = await db.select().from(moods).where(and(eq(moods.date, date), eq(moods.userId, userId))).limit(1);
+      return result[0];
+    } else {
+      // For legacy data without userId (will be migrated later)
+      const result = await db.select().from(moods).where(and(eq(moods.date, date), isNull(moods.userId))).limit(1);
+      return result[0];
+    }
+  }
+
+  async createMood(insertMood: InternalInsertMood): Promise<Mood> {
     const result = await db.insert(moods).values(insertMood).returning();
     return result[0];
   }
 
-  async updateMood(date: string, mood?: string, journalEntry?: string | null): Promise<Mood | undefined> {
+  async updateMood(date: string, userId: string, mood?: string, journalEntry?: string | null): Promise<Mood | undefined> {
     const updateData: Partial<{ mood: string; journalEntry: string | null }> = {};
     if (mood !== undefined) {
       updateData.mood = mood;
@@ -66,18 +148,18 @@ export class MemStorage implements IStorage {
       updateData.journalEntry = journalEntry;
     }
     if (Object.keys(updateData).length === 0) {
-      return this.getMoodByDate(date);
+      return this.getMoodByDate(date, userId);
     }
-    const result = await db.update(moods).set(updateData).where(eq(moods.date, date)).returning();
+    const result = await db.update(moods).set(updateData).where(and(eq(moods.date, date), eq(moods.userId, userId))).returning();
     return result[0];
   }
 
-  async deleteMood(date: string): Promise<boolean> {
-    const result = await db.delete(moods).where(eq(moods.date, date)).returning();
+  async deleteMood(date: string, userId: string): Promise<boolean> {
+    const result = await db.delete(moods).where(and(eq(moods.date, date), eq(moods.userId, userId))).returning();
     return result.length > 0;
   }
 
-  async getAnalytics(range: TimeFrame, referenceDate: string, year?: number): Promise<AnalyticsResponse> {
+  async getAnalytics(range: TimeFrame, referenceDate: string, userId: string, year?: number): Promise<AnalyticsResponse> {
     const refDate = new Date(referenceDate);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -124,10 +206,14 @@ export class MemStorage implements IStorage {
     const startStr = this.formatDate(startDate);
     const endStr = this.formatDate(endDate);
     
-    // Fetch moods in range
+    // Fetch moods in range for this user
     const moodsInRange = await db.select()
       .from(moods)
-      .where(and(gte(moods.date, startStr), lte(moods.date, endStr)))
+      .where(and(
+        eq(moods.userId, userId),
+        gte(moods.date, startStr),
+        lte(moods.date, endStr)
+      ))
       .orderBy(asc(moods.date));
     
     // Create a map for quick lookup
@@ -152,8 +238,8 @@ export class MemStorage implements IStorage {
     // Generate month summaries (for year/all-time views)
     const monthSummaries = this.generateMonthSummaries(moodsInRange, startDate, endDate);
     
-    // Get available years
-    const allMoodsForYears = await db.select().from(moods).orderBy(asc(moods.date));
+    // Get available years for this user
+    const allMoodsForYears = await db.select().from(moods).where(eq(moods.userId, userId)).orderBy(asc(moods.date));
     const yearsSet = new Set(allMoodsForYears.map(m => new Date(m.date).getFullYear()));
     const availableYears = Array.from(yearsSet).sort((a, b) => b - a);
     
@@ -284,13 +370,17 @@ export class MemStorage implements IStorage {
     return summaries;
   }
 
-  async getWrappedInsights(year: number): Promise<WrappedResponse> {
+  async getWrappedInsights(year: number, userId: string): Promise<WrappedResponse> {
     const startDate = `${year}-01-01`;
     const endDate = `${year}-12-31`;
     
     const yearMoods = await db.select()
       .from(moods)
-      .where(and(gte(moods.date, startDate), lte(moods.date, endDate)))
+      .where(and(
+        eq(moods.userId, userId),
+        gte(moods.date, startDate),
+        lte(moods.date, endDate)
+      ))
       .orderBy(asc(moods.date));
     
     const insights: WrappedInsight[] = [];

@@ -1,9 +1,31 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertMoodSchema, type TimeFrame } from "@shared/schema";
+import { 
+  insertMoodSchema,
+  internalInsertMoodSchema, 
+  type TimeFrame, 
+  signupSchema, 
+  loginSchema, 
+  changePasswordSchema, 
+  resetPasswordSchema,
+  updateNameSchema,
+  type User
+} from "@shared/schema";
 import { z } from "zod";
 import { generateMoodFromJournal } from "./services/openai";
+import { sendConfirmationEmail, sendPasswordResetEmail } from "./services/email";
+import { generateGreeting } from "./services/greeting";
+import session from "express-session";
+import pgSession from "connect-pg-simple";
+import { Pool } from "pg";
+
+// Extend session with user
+declare module "express-session" {
+  interface SessionData {
+    userId?: string;
+  }
+}
 
 interface ApiLeagueMeme {
   url: string;
@@ -24,12 +46,460 @@ const analyticsQuerySchema = z.object({
   year: z.string().regex(/^\d{4}$/).optional()
 });
 
+// Middleware to check if user is authenticated
+function requireAuth(req: Request, res: Response, next: NextFunction) {
+  if (!req.session.userId) {
+    res.status(401).json({ message: "Authentication required" });
+    return;
+  }
+  next();
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // Set up session middleware with PostgreSQL store
+  const PgStore = pgSession(session);
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+  });
+
+  app.use(session({
+    store: new PgStore({
+      pool,
+      tableName: 'user_sessions',
+      createTableIfMissing: true,
+    }),
+    secret: process.env.SESSION_SECRET || 'trippy-moods-secret-key-change-me',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      secure: process.env.NODE_ENV === 'production',
+      httpOnly: true,
+      maxAge: 24 * 60 * 60 * 1000, // Default 1 day
+    }
+  }));
+
+  // ==================== AUTH ROUTES ====================
+
+  // Get current user
+  app.get("/api/auth/me", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        res.status(401).json({ message: "Not authenticated" });
+        return;
+      }
+      
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        req.session.destroy(() => {});
+        res.status(401).json({ message: "User not found" });
+        return;
+      }
+      
+      // Don't send password to client
+      const { password, ...safeUser } = user;
+      
+      // Get greeting for dashboard
+      let greeting = "";
+      if (user.name) {
+        const today = new Date().toISOString().split('T')[0];
+        if (user.lastGreetingDate === today && user.cachedGreeting) {
+          greeting = user.cachedGreeting;
+        } else {
+          greeting = await generateGreeting(user.name);
+          await storage.updateUser(user.id, {
+            lastGreetingDate: today,
+            cachedGreeting: greeting
+          });
+        }
+      }
+      
+      res.json({ user: safeUser, greeting });
+    } catch (error) {
+      console.error("Error getting current user:", error);
+      res.status(500).json({ message: "Failed to get user" });
+    }
+  });
+
+  // Signup
+  app.post("/api/auth/signup", async (req, res) => {
+    try {
+      const parsed = signupSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ 
+          message: "Validation error", 
+          errors: parsed.error.errors.map(e => ({ field: e.path[0], message: e.message }))
+        });
+        return;
+      }
+      
+      const { email, password } = parsed.data;
+      
+      // Check if email already exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        res.status(409).json({ message: "An account with this email already exists" });
+        return;
+      }
+      
+      // Create user
+      const user = await storage.createUser(email, password);
+      
+      // Create confirmation token
+      const token = await storage.createEmailToken(user.id, 'confirmation');
+      
+      // Send confirmation email
+      const emailSent = await sendConfirmationEmail(email, token);
+      if (!emailSent) {
+        console.error("Failed to send confirmation email to", email);
+      }
+      
+      // Set session
+      req.session.userId = user.id;
+      
+      const { password: _, ...safeUser } = user;
+      res.status(201).json({ user: safeUser, emailSent });
+    } catch (error) {
+      console.error("Error signing up:", error);
+      res.status(500).json({ message: "Failed to create account" });
+    }
+  });
+
+  // Login
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const parsed = loginSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ 
+          message: "Validation error", 
+          errors: parsed.error.errors.map(e => ({ field: e.path[0], message: e.message }))
+        });
+        return;
+      }
+      
+      const { email, password, rememberMe } = parsed.data;
+      
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        res.status(401).json({ message: "Invalid email or password" });
+        return;
+      }
+      
+      const isValidPassword = await storage.verifyPassword(user, password);
+      if (!isValidPassword) {
+        res.status(401).json({ message: "Invalid email or password" });
+        return;
+      }
+      
+      // Set session with remember me
+      req.session.userId = user.id;
+      if (rememberMe) {
+        req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000; // 30 days
+      }
+      
+      const { password: _, ...safeUser } = user;
+      res.json({ user: safeUser });
+    } catch (error) {
+      console.error("Error logging in:", error);
+      res.status(500).json({ message: "Failed to log in" });
+    }
+  });
+
+  // Logout
+  app.post("/api/auth/logout", (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        console.error("Error destroying session:", err);
+        res.status(500).json({ message: "Failed to log out" });
+        return;
+      }
+      res.clearCookie('connect.sid');
+      res.json({ message: "Logged out successfully" });
+    });
+  });
+
+  // Resend confirmation email
+  app.post("/api/auth/resend-confirmation", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        res.status(404).json({ message: "User not found" });
+        return;
+      }
+      
+      if (user.emailConfirmed) {
+        res.status(400).json({ message: "Email already confirmed" });
+        return;
+      }
+      
+      // Create new confirmation token
+      const token = await storage.createEmailToken(user.id, 'confirmation');
+      
+      // Send confirmation email
+      const emailSent = await sendConfirmationEmail(user.email, token);
+      if (!emailSent) {
+        res.status(500).json({ message: "Failed to send confirmation email" });
+        return;
+      }
+      
+      res.json({ message: "Confirmation email sent" });
+    } catch (error) {
+      console.error("Error resending confirmation:", error);
+      res.status(500).json({ message: "Failed to resend confirmation email" });
+    }
+  });
+
+  // Confirm email
+  app.post("/api/auth/confirm-email", async (req, res) => {
+    try {
+      const { token } = req.body;
+      if (!token) {
+        res.status(400).json({ message: "Token is required" });
+        return;
+      }
+      
+      const emailToken = await storage.getEmailToken(token);
+      if (!emailToken) {
+        res.status(400).json({ message: "Invalid or expired token" });
+        return;
+      }
+      
+      if (emailToken.type !== 'confirmation') {
+        res.status(400).json({ message: "Invalid token type" });
+        return;
+      }
+      
+      if (new Date() > emailToken.expiresAt) {
+        await storage.deleteEmailToken(token);
+        res.status(400).json({ message: "Token has expired" });
+        return;
+      }
+      
+      // Confirm the user's email
+      await storage.updateUser(emailToken.userId, { emailConfirmed: true });
+      
+      // Delete the token
+      await storage.deleteEmailToken(token);
+      
+      // Set session for the user
+      req.session.userId = emailToken.userId;
+      
+      const user = await storage.getUser(emailToken.userId);
+      if (!user) {
+        res.status(404).json({ message: "User not found" });
+        return;
+      }
+      
+      const { password: _, ...safeUser } = user;
+      res.json({ user: safeUser, message: "Email confirmed successfully" });
+    } catch (error) {
+      console.error("Error confirming email:", error);
+      res.status(500).json({ message: "Failed to confirm email" });
+    }
+  });
+
+  // Set user name (after email confirmation)
+  app.post("/api/auth/set-name", requireAuth, async (req, res) => {
+    try {
+      const parsed = updateNameSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ 
+          message: "Validation error", 
+          errors: parsed.error.errors.map(e => ({ field: e.path[0], message: e.message }))
+        });
+        return;
+      }
+      
+      const user = await storage.updateUser(req.session.userId!, { name: parsed.data.name });
+      if (!user) {
+        res.status(404).json({ message: "User not found" });
+        return;
+      }
+      
+      const { password: _, ...safeUser } = user;
+      res.json({ user: safeUser });
+    } catch (error) {
+      console.error("Error setting name:", error);
+      res.status(500).json({ message: "Failed to update name" });
+    }
+  });
+
+  // Forgot password - request reset
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) {
+        res.status(400).json({ message: "Email is required" });
+        return;
+      }
+      
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        // Don't reveal if email exists
+        res.json({ message: "If an account exists with this email, a password reset link has been sent" });
+        return;
+      }
+      
+      // Create reset token
+      const token = await storage.createEmailToken(user.id, 'password_reset');
+      
+      // Send reset email
+      await sendPasswordResetEmail(email, token);
+      
+      res.json({ message: "If an account exists with this email, a password reset link has been sent" });
+    } catch (error) {
+      console.error("Error with forgot password:", error);
+      res.status(500).json({ message: "Failed to process request" });
+    }
+  });
+
+  // Reset password
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, newPassword, confirmPassword } = req.body;
+      
+      // Validate passwords
+      const parsed = resetPasswordSchema.safeParse({ newPassword, confirmPassword });
+      if (!parsed.success) {
+        res.status(400).json({ 
+          message: "Validation error", 
+          errors: parsed.error.errors.map(e => ({ field: e.path[0], message: e.message }))
+        });
+        return;
+      }
+      
+      const emailToken = await storage.getEmailToken(token);
+      if (!emailToken) {
+        res.status(400).json({ message: "Invalid or expired token" });
+        return;
+      }
+      
+      if (emailToken.type !== 'password_reset') {
+        res.status(400).json({ message: "Invalid token type" });
+        return;
+      }
+      
+      if (new Date() > emailToken.expiresAt) {
+        await storage.deleteEmailToken(token);
+        res.status(400).json({ message: "Token has expired" });
+        return;
+      }
+      
+      // Hash new password and update
+      const hashedPassword = await storage.hashPassword(newPassword);
+      await storage.updateUser(emailToken.userId, { password: hashedPassword });
+      
+      // Delete the token
+      await storage.deleteEmailToken(token);
+      
+      res.json({ message: "Password reset successfully" });
+    } catch (error) {
+      console.error("Error resetting password:", error);
+      res.status(500).json({ message: "Failed to reset password" });
+    }
+  });
+
+  // Change password (authenticated)
+  app.post("/api/auth/change-password", requireAuth, async (req, res) => {
+    try {
+      const parsed = changePasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ 
+          message: "Validation error", 
+          errors: parsed.error.errors.map(e => ({ field: e.path[0], message: e.message }))
+        });
+        return;
+      }
+      
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        res.status(404).json({ message: "User not found" });
+        return;
+      }
+      
+      // Verify current password
+      const isValidPassword = await storage.verifyPassword(user, parsed.data.currentPassword);
+      if (!isValidPassword) {
+        res.status(401).json({ message: "Current password is incorrect" });
+        return;
+      }
+      
+      // Hash new password and update
+      const hashedPassword = await storage.hashPassword(parsed.data.newPassword);
+      await storage.updateUser(user.id, { password: hashedPassword });
+      
+      res.json({ message: "Password changed successfully" });
+    } catch (error) {
+      console.error("Error changing password:", error);
+      res.status(500).json({ message: "Failed to change password" });
+    }
+  });
+
+  // Delete account
+  app.delete("/api/auth/delete-account", requireAuth, async (req, res) => {
+    try {
+      const { password } = req.body;
+      if (!password) {
+        res.status(400).json({ message: "Password is required to delete account" });
+        return;
+      }
+      
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        res.status(404).json({ message: "User not found" });
+        return;
+      }
+      
+      // Verify password
+      const isValidPassword = await storage.verifyPassword(user, password);
+      if (!isValidPassword) {
+        res.status(401).json({ message: "Password is incorrect" });
+        return;
+      }
+      
+      // Delete user (cascades to moods and tokens)
+      await storage.deleteUser(user.id);
+      
+      // Destroy session
+      req.session.destroy(() => {});
+      res.clearCookie('connect.sid');
+      
+      res.json({ message: "Account deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      res.status(500).json({ message: "Failed to delete account" });
+    }
+  });
+
+  // Update color preference
+  app.patch("/api/auth/color-preference", requireAuth, async (req, res) => {
+    try {
+      const { colorPreference } = req.body;
+      if (!colorPreference || typeof colorPreference !== 'string') {
+        res.status(400).json({ message: "Color preference is required" });
+        return;
+      }
+      
+      const user = await storage.updateUser(req.session.userId!, { colorPreference });
+      if (!user) {
+        res.status(404).json({ message: "User not found" });
+        return;
+      }
+      
+      const { password: _, ...safeUser } = user;
+      res.json({ user: safeUser });
+    } catch (error) {
+      console.error("Error updating color preference:", error);
+      res.status(500).json({ message: "Failed to update color preference" });
+    }
+  });
+
+  // ==================== MOOD ROUTES (Protected) ====================
+
   // Analytics endpoints
-  app.get("/api/analytics", async (req, res) => {
+  app.get("/api/analytics", requireAuth, async (req, res) => {
     try {
       const parsed = analyticsQuerySchema.safeParse(req.query);
       if (!parsed.success) {
@@ -41,6 +511,7 @@ export async function registerRoutes(
       const analytics = await storage.getAnalytics(
         range as TimeFrame,
         date,
+        req.session.userId!,
         year ? parseInt(year) : undefined
       );
       res.json(analytics);
@@ -50,7 +521,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/analytics/wrapped", async (req, res) => {
+  app.get("/api/analytics/wrapped", requireAuth, async (req, res) => {
     try {
       const yearParam = req.query.year;
       if (!yearParam || typeof yearParam !== "string" || !/^\d{4}$/.test(yearParam)) {
@@ -58,7 +529,7 @@ export async function registerRoutes(
         return;
       }
       
-      const wrapped = await storage.getWrappedInsights(parseInt(yearParam));
+      const wrapped = await storage.getWrappedInsights(parseInt(yearParam), req.session.userId!);
       res.json(wrapped);
     } catch (error) {
       console.error("Error getting wrapped insights:", error);
@@ -66,7 +537,7 @@ export async function registerRoutes(
     }
   });
 
-  // Meme search endpoint
+  // Meme search endpoint (doesn't require auth - used on landing page previews too)
   app.get("/api/memes/:mood", async (req, res) => {
     try {
       const { mood } = req.params;
@@ -110,10 +581,10 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/moods/:date", async (req, res) => {
+  app.get("/api/moods/:date", requireAuth, async (req, res) => {
     try {
       const { date } = req.params;
-      const mood = await storage.getMoodByDate(date);
+      const mood = await storage.getMoodByDate(date, req.session.userId!);
       if (mood) {
         res.json(mood);
       } else {
@@ -125,10 +596,16 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/moods", async (req, res) => {
+  app.post("/api/moods", requireAuth, async (req, res) => {
     try {
-      const validatedData = insertMoodSchema.parse(req.body);
-      const existingMood = await storage.getMoodByDate(validatedData.date);
+      // Validate client data first (without userId)
+      const clientData = insertMoodSchema.parse(req.body);
+      
+      // Then create internal data with userId injected server-side
+      const moodData = { ...clientData, userId: req.session.userId! };
+      const validatedData = internalInsertMoodSchema.parse(moodData);
+      
+      const existingMood = await storage.getMoodByDate(validatedData.date, req.session.userId!);
       if (existingMood) {
         res.status(409).json({ message: "Mood already exists for this date" });
         return;
@@ -144,8 +621,8 @@ export async function registerRoutes(
     }
   });
 
-  // Generate mood from journal entry using OpenAI
-  app.post("/api/moods/generate-mood", async (req, res) => {
+  // Generate mood from journal entry using OpenAI (requires auth)
+  app.post("/api/moods/generate-mood", requireAuth, async (req, res) => {
     try {
       const { journalEntry } = req.body;
       if (!journalEntry || typeof journalEntry !== "string") {
@@ -165,7 +642,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/moods/:date", async (req, res) => {
+  app.patch("/api/moods/:date", requireAuth, async (req, res) => {
     try {
       const { date } = req.params;
       const { mood, journalEntry } = req.body;
@@ -186,7 +663,7 @@ export async function registerRoutes(
         }
       }
       
-      const updatedMood = await storage.updateMood(date, mood, journalEntry);
+      const updatedMood = await storage.updateMood(date, req.session.userId!, mood, journalEntry);
       if (updatedMood) {
         res.json(updatedMood);
       } else {
@@ -197,10 +674,10 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/moods/:date", async (req, res) => {
+  app.delete("/api/moods/:date", requireAuth, async (req, res) => {
     try {
       const { date } = req.params;
-      const deleted = await storage.deleteMood(date);
+      const deleted = await storage.deleteMood(date, req.session.userId!);
       if (deleted) {
         res.json({ message: "Mood deleted successfully" });
       } else {

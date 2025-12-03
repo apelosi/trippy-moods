@@ -264,9 +264,10 @@ function applyTheme(colorTheme: ColorTheme) {
 
 interface LavaLampBackgroundProps {
   className?: string;
+  showPicker?: boolean;
 }
 
-export default function LavaLampBackground({ className = "" }: LavaLampBackgroundProps) {
+export default function LavaLampBackground({ className = "", showPicker = true }: LavaLampBackgroundProps) {
   const [colorIndex, setColorIndex] = useState(() => {
     if (typeof window === "undefined") return 0;
     const saved = localStorage.getItem("lavaColor");
@@ -375,46 +376,48 @@ export default function LavaLampBackground({ className = "" }: LavaLampBackgroun
         </svg>
       </div>
 
-      <div className="fixed bottom-6 right-6 z-50">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              size="icon"
-              variant="outline"
-              className="rounded-full w-12 h-12 backdrop-blur-sm bg-card/80 border-2 transition-all duration-300 hover:scale-110"
-              style={{ borderColor: currentColor.primary }}
-              data-testid="button-color-picker"
+      {showPicker && (
+        <div className="fixed bottom-6 right-6 z-50">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                size="icon"
+                variant="outline"
+                className="rounded-full w-12 h-12 backdrop-blur-sm bg-card/80 border-2 transition-all duration-300 hover:scale-110"
+                style={{ borderColor: currentColor.primary }}
+                data-testid="button-color-picker"
+              >
+                <Palette className="w-5 h-5" style={{ color: currentColor.primary }} />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent 
+              className="w-auto p-3 backdrop-blur-md bg-card/90"
+              side="top"
+              align="end"
             >
-              <Palette className="w-5 h-5" style={{ color: currentColor.primary }} />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent 
-            className="w-auto p-3 backdrop-blur-md bg-card/90"
-            side="top"
-            align="end"
-          >
-            <div className="grid grid-cols-4 gap-2" data-testid="color-selector-grid">
-              {LAVA_COLORS.map((color, index) => (
-                <button
-                  key={color.name}
-                  onClick={() => setColorIndex(index)}
-                  className={`w-10 h-10 rounded-full transition-all duration-300 hover:scale-110 ${
-                    index === colorIndex ? "ring-2 ring-white ring-offset-2 ring-offset-card scale-110" : ""
-                  }`}
-                  style={{
-                    background: `linear-gradient(135deg, ${color.primary}, ${color.secondary})`,
-                  }}
-                  title={color.name}
-                  data-testid={`button-color-${index}`}
-                />
-              ))}
-            </div>
-            <p className="text-xs text-center mt-2 text-muted-foreground">
-              {currentColor.name}
-            </p>
-          </PopoverContent>
-        </Popover>
-      </div>
+              <div className="grid grid-cols-4 gap-2" data-testid="color-selector-grid">
+                {LAVA_COLORS.map((color, index) => (
+                  <button
+                    key={color.name}
+                    onClick={() => setColorIndex(index)}
+                    className={`w-10 h-10 rounded-full transition-all duration-300 hover:scale-110 ${
+                      index === colorIndex ? "ring-2 ring-white ring-offset-2 ring-offset-card scale-110" : ""
+                    }`}
+                    style={{
+                      background: `linear-gradient(135deg, ${color.primary}, ${color.secondary})`,
+                    }}
+                    title={color.name}
+                    data-testid={`button-color-${index}`}
+                  />
+                ))}
+              </div>
+              <p className="text-xs text-center mt-2 text-muted-foreground">
+                {currentColor.name}
+              </p>
+            </PopoverContent>
+          </Popover>
+        </div>
+      )}
     </>
   );
 }

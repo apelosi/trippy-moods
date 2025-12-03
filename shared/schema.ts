@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, date, boolean, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, date, boolean, timestamp, index, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -33,6 +33,7 @@ export const moods = pgTable("moods", {
   journalEntry: text("journal_entry"),
 }, (table) => ({
   userDateIdx: index("user_date_idx").on(table.userId, table.date),
+  userDateUnique: unique("user_date_unique").on(table.userId, table.date),
 }));
 
 // Password validation schema
@@ -89,7 +90,15 @@ export const insertUserSchema = createInsertSchema(users).pick({
   password: true,
 });
 
+// Client-facing mood insert schema (userId injected server-side)
 export const insertMoodSchema = createInsertSchema(moods).pick({
+  date: true,
+  mood: true,
+  journalEntry: true,
+});
+
+// Internal schema with userId for server-side use
+export const internalInsertMoodSchema = createInsertSchema(moods).pick({
   date: true,
   mood: true,
   journalEntry: true,
@@ -100,6 +109,7 @@ export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
 export type InsertMood = z.infer<typeof insertMoodSchema>;
+export type InternalInsertMood = z.infer<typeof internalInsertMoodSchema>;
 export type Mood = typeof moods.$inferSelect;
 
 export type EmailToken = typeof emailTokens.$inferSelect;
