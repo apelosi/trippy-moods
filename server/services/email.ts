@@ -45,17 +45,17 @@ const FROM_EMAIL = "noreply@vibez.ventures";
 const APP_NAME = "Trippy Moods";
 
 function getBaseUrl(): string {
-  // Use REPLIT_DEV_DOMAIN for development environment (current Replit format)
+  // Custom BASE_URL takes priority (for production/custom domains like trippymoods.com)
+  if (process.env.BASE_URL) {
+    return process.env.BASE_URL;
+  }
+  // Use REPLIT_DEV_DOMAIN for development environment
   if (process.env.REPLIT_DEV_DOMAIN) {
     return `https://${process.env.REPLIT_DEV_DOMAIN}`;
   }
   // Fallback to REPLIT_DOMAINS if available
   if (process.env.REPLIT_DOMAINS) {
     return `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`;
-  }
-  // Custom BASE_URL if set (for production/custom domains)
-  if (process.env.BASE_URL) {
-    return process.env.BASE_URL;
   }
   // Fallback for local development
   return 'http://localhost:5000';
