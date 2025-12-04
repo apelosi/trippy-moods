@@ -34,6 +34,8 @@ export default function ConfirmEmail() {
   const [isResending, setIsResending] = useState(false);
   const [isSettingName, setIsSettingName] = useState(false);
   const [confirmationComplete, setConfirmationComplete] = useState(false);
+  const [confirmationError, setConfirmationError] = useState<string | null>(null);
+  const [attemptedTokens, setAttemptedTokens] = useState<Set<string>>(new Set());
 
   const form = useForm<NameFormValues>({
     resolver: zodResolver(nameSchema),
@@ -42,12 +44,26 @@ export default function ConfirmEmail() {
     },
   });
 
+  // Process token from URL - works even when not logged in
   useEffect(() => {
     const token = new URLSearchParams(search).get("token");
-    if (token && needsEmailConfirmation) {
+    // If there's a token we haven't attempted yet, confirm the email
+    // This works regardless of login status - the backend will create a session
+    if (token && !attemptedTokens.has(token) && !isConfirming) {
+      setAttemptedTokens(prev => new Set(prev).add(token));
+      setConfirmationError(null);
       handleConfirmation(token);
     }
-  }, [search, needsEmailConfirmation]);
+  }, [search, attemptedTokens, isConfirming]);
+
+  // Manual retry for the current token
+  const handleRetryConfirmation = () => {
+    const token = new URLSearchParams(search).get("token");
+    if (token) {
+      setConfirmationError(null);
+      handleConfirmation(token);
+    }
+  };
 
   useEffect(() => {
     if (!needsEmailConfirmation && !needsName && user) {
@@ -65,10 +81,12 @@ export default function ConfirmEmail() {
         description: "Your email has been verified successfully.",
       });
     } catch (error: any) {
+      const errorMessage = error?.message || "Invalid or expired token. Please request a new confirmation email.";
+      setConfirmationError(errorMessage);
       toast({
         variant: "destructive",
         title: "Confirmation failed",
-        description: error?.message || "Invalid or expired token. Please request a new confirmation email.",
+        description: errorMessage,
       });
     } finally {
       setIsConfirming(false);
@@ -128,6 +146,86 @@ export default function ConfirmEmail() {
             <CardContent className="pt-8 pb-8 text-center">
               <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
               <p className="text-muted-foreground">Verifying your email...</p>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
+  // Show error state with retry option when confirmation fails
+  if (confirmationError && new URLSearchParams(search).get("token")) {
+    return (
+      <div className="min-h-screen flex flex-col relative">
+        <LavaLampBackground showPicker={false} />
+        <main className="flex-1 flex items-center justify-center relative z-10 px-4 py-12">
+          <Card className="w-full max-w-md backdrop-blur-md bg-card/90 border-white/10">
+            <CardHeader className="text-center">
+              <div className="mx-auto w-16 h-16 rounded-full bg-gradient-to-br from-red-400 to-red-600 flex items-center justify-center mb-4">
+                <Mail className="h-8 w-8 text-white" />
+              </div>
+              <CardTitle 
+                className="text-2xl font-bold text-destructive"
+                data-testid="text-error-title"
+              >
+                Confirmation Failed
+              </CardTitle>
+              <CardDescription className="text-muted-foreground" data-testid="text-error-description">
+                {confirmationError}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={handleRetryConfirmation}
+                disabled={isConfirming}
+                data-testid="button-retry"
+              >
+                {isConfirming ? (
+                  <span className="flex items-center gap-2">
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    Retrying...
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <RefreshCw className="h-4 w-4" />
+                    Try Again
+                  </span>
+                )}
+              </Button>
+              
+              {user && (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={handleResend}
+                  disabled={isResending}
+                  data-testid="button-resend-error"
+                >
+                  {isResending ? (
+                    <span className="flex items-center gap-2">
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Sending...
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      <Mail className="h-4 w-4" />
+                      Send New Confirmation Email
+                    </span>
+                  )}
+                </Button>
+              )}
+              
+              <div className="text-center">
+                <button
+                  onClick={() => setLocation("/")}
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                  data-testid="button-go-home"
+                >
+                  Go back to home
+                </button>
+              </div>
             </CardContent>
           </Card>
         </main>
