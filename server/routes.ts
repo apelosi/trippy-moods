@@ -123,6 +123,7 @@ export async function registerRoutes(
     cookie: {
       secure: process.env.NODE_ENV === 'production',
       httpOnly: true,
+      sameSite: 'lax',
       maxAge: 24 * 60 * 60 * 1000, // Default 1 day
     }
   }));
@@ -329,8 +330,16 @@ export async function registerRoutes(
       // Delete the token
       await storage.deleteEmailToken(token);
       
-      // Set session for the user
+      // Set session for the user and explicitly save it before responding
       req.session.userId = emailToken.userId;
+      
+      // Explicitly save the session to ensure cookie is set
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
       
       const user = await storage.getUser(emailToken.userId);
       if (!user) {
