@@ -4,6 +4,11 @@ import { serveStatic } from "./static";
 import { createServer } from "http";
 
 const app = express();
+
+// Trust proxy - essential for secure cookies when behind a reverse proxy (Replit, CDN, etc.)
+// This allows Express to trust X-Forwarded-* headers and properly set secure cookies
+app.set('trust proxy', 1);
+
 const httpServer = createServer(app);
 
 declare module "http" {
