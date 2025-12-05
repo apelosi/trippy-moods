@@ -120,8 +120,9 @@ export async function registerRoutes(
     secret: process.env.SESSION_SECRET || 'trippy-moods-secret-key-change-me',
     resave: false,
     saveUninitialized: false,
+    proxy: true, // Trust the reverse proxy (Replit's infrastructure)
     cookie: {
-      secure: process.env.NODE_ENV === 'production',
+      secure: 'auto', // Auto-detect based on X-Forwarded-Proto header
       httpOnly: true,
       sameSite: 'lax',
       maxAge: 24 * 60 * 60 * 1000, // Default 1 day
