@@ -368,14 +368,25 @@ export async function registerRoutes(
         return;
       }
       
-      const user = await storage.updateUser(req.session.userId!, { name: parsed.data.name });
+      const newName = parsed.data.name;
+      
+      // Generate a fresh greeting with the new name and cache it
+      const today = new Date().toISOString().split('T')[0];
+      const greeting = await generateGreeting(newName);
+      
+      const user = await storage.updateUser(req.session.userId!, { 
+        name: newName,
+        lastGreetingDate: today,
+        cachedGreeting: greeting
+      });
+      
       if (!user) {
         res.status(404).json({ message: "User not found" });
         return;
       }
       
       const { password: _, ...safeUser } = user;
-      res.json({ user: safeUser });
+      res.json({ user: safeUser, greeting });
     } catch (error) {
       console.error("Error setting name:", error);
       res.status(500).json({ message: "Failed to update name" });
