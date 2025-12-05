@@ -775,5 +775,104 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== DEV-ONLY TEST ROUTES ====================
+  // These endpoints are only available in development mode for automated testing
+  // They allow the test agent to create properly authenticated users without
+  // dealing with bcrypt hash mismatches from direct DB seeding
+
+  if (process.env.NODE_ENV !== 'production') {
+    const testBootstrapSchema = z.object({
+      email: z.string().email(),
+      password: z.string().min(8),
+      name: z.string().optional(),
+      colorPreference: z.string().optional(),
+    });
+
+    // Bootstrap a test user with proper password hashing and auto-confirmed email
+    // This uses the same code paths as real signup/confirmation, ensuring hashes work
+    app.post("/api/test/bootstrap-user", async (req, res) => {
+      try {
+        const parsed = testBootstrapSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ 
+            message: "Validation error", 
+            errors: parsed.error.errors 
+          });
+          return;
+        }
+
+        const { email, password, name, colorPreference } = parsed.data;
+
+        // Check if user already exists - if so, delete them first for a clean slate
+        const existingUser = await storage.getUserByEmail(email);
+        if (existingUser) {
+          await storage.deleteUser(existingUser.id);
+        }
+
+        // Create user with proper password hashing (same as real signup)
+        const user = await storage.createUser(email, password);
+
+        // Auto-confirm email (skipping the email flow for tests)
+        await storage.updateUser(user.id, { 
+          emailConfirmed: true,
+          name: name || null,
+          colorPreference: colorPreference || 'cosmic'
+        });
+
+        // Set session (auto-login the test user)
+        req.session.userId = user.id;
+
+        // Explicitly save session before responding
+        await new Promise<void>((resolve, reject) => {
+          req.session.save((err) => {
+            if (err) reject(err);
+            else resolve();
+          });
+        });
+
+        // Get the updated user
+        const confirmedUser = await storage.getUser(user.id);
+        if (!confirmedUser) {
+          res.status(500).json({ message: "Failed to retrieve created user" });
+          return;
+        }
+
+        const { password: _, ...safeUser } = confirmedUser;
+        res.status(201).json({ 
+          user: safeUser,
+          message: "Test user created and authenticated successfully"
+        });
+      } catch (error) {
+        console.error("Error bootstrapping test user:", error);
+        res.status(500).json({ message: "Failed to bootstrap test user" });
+      }
+    });
+
+    // Cleanup endpoint - delete a test user by email
+    app.delete("/api/test/cleanup-user", async (req, res) => {
+      try {
+        const { email } = req.body;
+        if (!email) {
+          res.status(400).json({ message: "Email is required" });
+          return;
+        }
+
+        const user = await storage.getUserByEmail(email);
+        if (!user) {
+          res.status(404).json({ message: "User not found" });
+          return;
+        }
+
+        await storage.deleteUser(user.id);
+        res.json({ message: "Test user deleted successfully" });
+      } catch (error) {
+        console.error("Error cleaning up test user:", error);
+        res.status(500).json({ message: "Failed to cleanup test user" });
+      }
+    });
+
+    console.log("🧪 Dev-only test endpoints enabled: /api/test/bootstrap-user, /api/test/cleanup-user");
+  }
+
   return httpServer;
 }

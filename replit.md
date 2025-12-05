@@ -120,3 +120,46 @@ Preferred communication style: Simple, everyday language.
 - **OpenAI via Replit AI Integrations** - Uses gpt-5.1 model for mood generation from journal entries
 - No personal API key required - charges billed to Replit credits
 - Environment variables: `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY`
+
+## Automated Testing
+
+### Dev-Only Test Endpoints
+
+The application includes development-only endpoints for automated browser testing. These endpoints are **only available when `NODE_ENV !== 'production'`** and solve the bcrypt hash mismatch problem that occurs when trying to seed test users directly in the database.
+
+**Why These Exist:**
+- Direct DB seeding with precomputed bcrypt hashes fails because the app's storage layer controls salt rounds
+- Hashes generated outside the app (e.g., in test fixtures) don't match what `bcrypt.compare()` expects
+- These endpoints use the same code paths as real signup/login, ensuring password verification works
+
+**Available Endpoints:**
+
+1. **POST `/api/test/bootstrap-user`** - Creates and authenticates a test user
+   ```json
+   {
+     "email": "test@example.com",
+     "password": "TestPassword123!",
+     "name": "Test User",
+     "colorPreference": "cosmic"
+   }
+   ```
+   - Creates user with proper bcrypt hashing
+   - Auto-confirms email (skips email verification flow)
+   - Sets session cookie (user is immediately authenticated)
+   - Returns 201 with user data
+
+2. **DELETE `/api/test/cleanup-user`** - Removes a test user by email
+   ```json
+   {"email": "test@example.com"}
+   ```
+
+**Testing Workflow:**
+1. Call `POST /api/test/bootstrap-user` with unique test credentials (use nanoid for email uniqueness)
+2. Browser is now authenticated via session cookie
+3. Run your authenticated flow tests
+4. Call `DELETE /api/test/cleanup-user` to clean up
+
+**Important Notes:**
+- Always generate unique emails for each test run to avoid conflicts
+- These endpoints are disabled in production (guarded by NODE_ENV check)
+- The session cookie set by bootstrap-user works immediately for browser navigation
