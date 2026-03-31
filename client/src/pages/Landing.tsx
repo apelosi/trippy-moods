@@ -126,7 +126,7 @@ export default function Landing() {
             </span>
             
             <span className="text-white/50 text-sm" data-testid="text-copyright">
-              © 2025 Vibez Ventures. All rights reserved.
+              © 2025 <a href="https://vibez.ventures" target="_blank" rel="noopener noreferrer" className="hover:text-white/80 transition-colors">Vibez Ventures</a>. All rights reserved.
             </span>
             
             <div className="flex items-center gap-6">
