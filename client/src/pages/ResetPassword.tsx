@@ -101,7 +101,7 @@ export default function ResetPassword({ token }: ResetPasswordProps) {
         
         <header className="relative z-10 border-b border-white/10 backdrop-blur-md bg-black/20">
           <div className="max-w-6xl mx-auto px-6 py-4 flex items-center gap-4">
-            <Link href="/">
+            <Link href="/" className="no-underline">
               <span 
                 className="text-2xl font-bold tracking-wide cursor-pointer"
                 style={{ 

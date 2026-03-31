@@ -191,7 +191,7 @@ export default function Settings() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
           </Link>
-          <Link href="/dashboard">
+          <Link href="/dashboard" className="no-underline">
             <span 
               className="text-2xl font-bold tracking-wide cursor-pointer"
               style={{ 

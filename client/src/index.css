@@ -173,6 +173,10 @@
     @apply font-sans antialiased bg-background text-foreground;
     letter-spacing: 0.02em;
   }
+
+  a:not(:has(button)):not(.no-underline) {
+    text-decoration: underline;
+  }
 }
 
 /* Psychedelic animations */

@@ -75,7 +75,7 @@ export default function Login() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
           </Link>
-          <Link href="/">
+          <Link href="/" className="no-underline">
             <span 
               className="text-2xl font-bold tracking-wide cursor-pointer"
               style={{ 
